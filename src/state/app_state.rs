@@ -1,6 +1,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+// Declared here (not in `state/mod.rs`) so the module file stays at
+// `src/state/agent_model_registry.rs`; `#[path]` on a file module resolves
+// relative to this file's directory.
+#[path = "agent_model_registry.rs"]
+pub mod agent_model_registry;
+
+pub use agent_model_registry::AgentModelRegistry;
+
 use crate::agent::destructive_confirmation::PendingDestructiveRegistry;
 use crate::agent::tool_dispatcher::AgentToolDispatcher;
 use crate::config::{Config, DEFAULT_GROQ_MODEL};
@@ -80,6 +88,9 @@ pub struct AppState {
     pub separate_vocals: Arc<SeparateVocals<SqliteShowItemRepository>>,
     pub agent_runtime: AgentRuntime,
     pub agent_chat: Arc<AgentChat>,
+    /// Active chat model (`GET`/`PATCH /api/agent/model`), persisted under the
+    /// data directory and read by the agent on every turn.
+    pub agent_model_registry: Arc<AgentModelRegistry>,
     /// In-memory registry of async chat turns (`POST /api/agent/chat/turns`).
     pub agent_turns: Arc<AgentTurnRegistry>,
     pub ticketing: TicketingServices,
@@ -255,6 +266,12 @@ impl AppState {
             request_timeout: std::time::Duration::from_secs(config.agent_timeout_secs),
             separation_timeout,
         };
+        // Loaded at startup from `<data_dir>/agent-model.json`; absent or
+        // invalid file falls back to the configured env model.
+        let agent_model_registry = Arc::new(AgentModelRegistry::new(
+            &config.data_dir,
+            config.groq.model.clone(),
+        ));
         let agent_chat = Arc::new(
             AgentChat::new(
                 None,
@@ -263,7 +280,8 @@ impl AppState {
                 DEFAULT_GROQ_MODEL.to_string(),
             )
             .with_remote_vocal_enabled(is_remote)
-            .with_staged_audio_registry(staged_audio_registry.clone()),
+            .with_staged_audio_registry(staged_audio_registry.clone())
+            .with_model_registry(agent_model_registry.clone()),
         );
 
         let agent_runtime = AgentRuntime {
@@ -303,6 +321,7 @@ impl AppState {
             separate_vocals,
             agent_runtime,
             agent_chat,
+            agent_model_registry,
             agent_turns: Arc::new(AgentTurnRegistry::new()),
             ticketing,
         }
@@ -357,10 +376,14 @@ impl AppState {
     ) -> Self {
         let dispatcher = AgentToolDispatcher::from_state(&self);
         let is_remote = self.agent_chat.is_remote_vocal_enabled();
+        // The configured env model is only adopted while no valid persisted
+        // switch exists; a model chosen in the panel always wins.
+        self.agent_model_registry.adopt_configured_model(&model);
         let agent_chat = Arc::new(
             AgentChat::new(provider, dispatcher, limits.clone(), model)
                 .with_remote_vocal_enabled(is_remote)
-                .with_staged_audio_registry(self.staged_audio_registry.clone()),
+                .with_staged_audio_registry(self.staged_audio_registry.clone())
+                .with_model_registry(self.agent_model_registry.clone()),
         );
         self.agent_runtime = AgentRuntime {
             agent_chat: agent_chat.clone(),

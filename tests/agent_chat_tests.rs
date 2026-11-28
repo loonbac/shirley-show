@@ -2831,3 +2831,43 @@ async fn test_agent_chat_normal_turn_timeout_effective_budget_75s() {
         output.message
     );
 }
+
+/// PRESERVE (S1/T1): without a model registry attached, `AgentChat` keeps
+/// sending the static model it was constructed with in every CompletionRequest.
+#[tokio::test]
+async fn test_agent_chat_without_registry_keeps_static_model_in_completion_request() {
+    let (state, _tmp) = setup_test_state();
+    let dispatcher = AgentToolDispatcher::new(state);
+
+    let provider = Arc::new(StubChatProvider::new(vec![Ok(CompletionResponse {
+        content: Some("ok".to_string()),
+        tool_calls: vec![],
+    })]));
+
+    let agent_chat = AgentChat::new(
+        Some(provider.clone()),
+        dispatcher,
+        AgentLimits::default(),
+        "static-model-x".to_string(),
+    );
+    assert_eq!(agent_chat.active_model(), "static-model-x");
+
+    let input = AgentChatInput {
+        message: "Hola".to_string(),
+        history: vec![],
+        presentation_id: None,
+        event_id: None,
+        staged_audio_id: None,
+        staged_audio: None,
+        staged_image: None,
+        staged_filename: None,
+        conversation_id: None,
+        pending_destructive_action: None,
+    };
+    let output = agent_chat.execute(input).await;
+    assert_eq!(output.message, "ok");
+
+    let requests = provider.recorded_requests.lock().await;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].model, "static-model-x");
+}

@@ -35,6 +35,7 @@
 @import "./molecules/agent-chat-progress.css";
 @import "./molecules/agent-attachment-chip.css";
 @import "./molecules/agent-tool-card.css";
+@import "./molecules/agent-model-selector.css";
 
 /* Organisms */
 @import "./organisms/app-topbar.css";

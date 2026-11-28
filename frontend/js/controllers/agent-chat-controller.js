@@ -4,6 +4,8 @@ import {
   sendAgentChatMessage,
   startAgentChatTurn,
   getAgentChatTurn,
+  getAgentModel,
+  updateAgentModel,
   apiErrorFromBody,
 } from '../data/agent-chat-api.js';
 import { emitAgentRefresh } from '../core/state/agent-refresh.js';
@@ -97,6 +99,8 @@ export function createAgentChatController(deps) {
     sendAgentChatMessageFn = sendAgentChatMessage,
     startAgentChatTurnFn = startAgentChatTurn,
     getAgentChatTurnFn = getAgentChatTurn,
+    getAgentModelFn = getAgentModel,
+    updateAgentModelFn = updateAgentModel,
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     maxPollFailures = MAX_POLL_FAILURES,
   } = deps;
@@ -122,6 +126,70 @@ export function createAgentChatController(deps) {
     chatState.setRouteContext(context);
   });
 
+  // ---- In-panel chat model switch (S1/T2) -------------------------------------
+  // Model UI state lives here, not in chatState: it is independent of the
+  // chat/turn contracts, which stay unchanged.
+  let model = '';
+  let modelSuggestions = [];
+  let modelStatus = 'idle'; // 'idle' | 'loading' | 'saving' | 'saved' | 'error'
+  let modelStatusMessage = '';
+  let destroyed = false;
+
+  function syncModelToPanel() {
+    panel.update({
+      model,
+      modelSuggestions,
+      modelStatus,
+      modelStatusMessage,
+    });
+  }
+
+  function isInvalidModelError(err) {
+    return Boolean(err) && (err.code === 'invalid_model' || err.status === 400);
+  }
+
+  async function loadModel() {
+    try {
+      if (destroyed) return;
+      modelStatus = 'loading';
+      modelStatusMessage = 'Loading model…';
+      syncModelToPanel();
+      const res = await getAgentModelFn();
+      if (destroyed) return;
+      model = res && typeof res.model === 'string' ? res.model : '';
+      modelSuggestions = res && Array.isArray(res.suggestions) ? res.suggestions : [];
+      modelStatus = 'idle';
+      modelStatusMessage = '';
+    } catch (err) {
+      if (destroyed) return;
+      modelStatus = 'error';
+      modelStatusMessage = 'Could not load the current model.';
+    }
+    syncModelToPanel();
+  }
+
+  async function handleSaveModel(value) {
+    try {
+      if (destroyed || modelStatus === 'saving') return;
+      const requested = typeof value === 'string' ? value.trim() : '';
+      modelStatus = 'saving';
+      modelStatusMessage = 'Saving…';
+      syncModelToPanel();
+      const res = await updateAgentModelFn(requested);
+      if (destroyed) return;
+      model = res && typeof res.model === 'string' ? res.model : requested;
+      modelSuggestions = res && Array.isArray(res.suggestions) ? res.suggestions : modelSuggestions;
+      modelStatus = 'saved';
+      modelStatusMessage = 'Saved';
+    } catch (err) {
+      if (destroyed) return;
+      // The active model is unchanged server-side: revert the input to it.
+      modelStatus = 'error';
+      modelStatusMessage = isInvalidModelError(err) ? 'Invalid model' : 'Could not save the model.';
+    }
+    syncModelToPanel();
+  }
+
   const panel = createAgentChatPanel({
     isOpen: chatState.get().isOpen,
     activeContext: chatState.get().activeContext,
@@ -132,6 +200,13 @@ export function createAgentChatController(deps) {
     draft: chatState.get().draft,
     attachment: chatState.get().attachment,
     notice: chatState.get().notice,
+    model,
+    modelSuggestions,
+    modelStatus,
+    modelStatusMessage,
+    onSaveModel: (value) => {
+      handleSaveModel(value);
+    },
     onClose: () => {
       chatState.close();
     },
@@ -483,6 +558,8 @@ export function createAgentChatController(deps) {
 
   function open(initialMessage) {
     chatState.open();
+    // Refresh the visible model every time the panel opens (S1/T2)
+    loadModel();
     if (initialMessage && typeof initialMessage === 'string' && initialMessage.trim()) {
       return handleSend(initialMessage.trim());
     }
@@ -505,6 +582,7 @@ export function createAgentChatController(deps) {
   }
 
   function destroy() {
+    destroyed = true;
     if (activeAgentChatController === controller) {
       activeAgentChatController = null;
     }

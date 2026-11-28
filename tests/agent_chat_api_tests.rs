@@ -2616,3 +2616,68 @@ async fn test_chat_api_presentation_id_source_track_in_other_repertoire_saved_in
     }
     assert_no_open_repertoire_instruction(&snapshots[0].1);
 }
+
+/// Provider that records the model of every CompletionRequest it receives.
+#[derive(Clone, Default)]
+struct ModelRecordingProvider {
+    recorded: Arc<std::sync::Mutex<Vec<CompletionRequest>>>,
+}
+
+impl ChatCompletionProvider for ModelRecordingProvider {
+    fn complete(
+        &self,
+        request: CompletionRequest,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<
+                        CompletionResponse,
+                        shirley_show::infra::groq::error::ProviderError,
+                    >,
+                > + Send,
+        >,
+    > {
+        self.recorded.lock().unwrap().push(request);
+        Box::pin(async move {
+            Ok(CompletionResponse {
+                content: Some("Respuesta modelo configurado".to_string()),
+                tool_calls: vec![],
+            })
+        })
+    }
+}
+
+/// PRESERVE (S1/T1): with no panel model switch, `POST /api/agent/chat` keeps
+/// its request/response contract and sends the configured model to the provider.
+#[tokio::test]
+async fn test_chat_api_uses_configured_model_when_no_panel_switch() {
+    let (_app, state, _tmp) = setup_test_app();
+    let provider = Arc::new(ModelRecordingProvider::default());
+    let state = state.with_agent_provider(
+        Some(provider.clone()),
+        AgentLimits::default(),
+        "openai/gpt-oss-120b".to_string(),
+    );
+    let app = create_router(state);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/agent/chat")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "message": "Hola Ressy" }).to_string()))
+        .unwrap();
+
+    let response = app.oneshot(req).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    // Response contract unchanged.
+    assert_eq!(json["message"], "Respuesta modelo configurado");
+    assert_eq!(json["actions_taken"], json!([]));
+    assert!(json["notice"].is_null());
+
+    // The provider saw the configured model, not a default.
+    let recorded = provider.recorded.lock().unwrap();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].model, "openai/gpt-oss-120b");
+}

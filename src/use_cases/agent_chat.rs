@@ -16,6 +16,7 @@ use crate::domain::agent_message::{AgentMessage, HistoryMessage};
 use crate::domain::agent_tool::ToolCall;
 use crate::domain::agent_tool::{AgentNotice, ToolAction};
 use crate::ports::chat_completion_provider::{ChatCompletionProvider, CompletionRequest};
+use crate::state::app_state::agent_model_registry::AgentModelRegistry;
 
 #[derive(Debug, Clone)]
 pub struct AgentLimits {
@@ -67,6 +68,10 @@ pub struct AgentChat {
     dispatcher: AgentToolDispatcher,
     pub limits: AgentLimits,
     model: String,
+    /// When set, the model sent in every [`CompletionRequest`] is read from the
+    /// registry at turn time, so a panel model switch applies to the next turn
+    /// without a restart. `model` remains the fallback when no registry is set.
+    model_registry: Option<Arc<AgentModelRegistry>>,
     pub remote_vocal_enabled: bool,
     /// Needed to turn an attached file into a registry entry. Without this the
     /// agent receives \`separate_vocals\` and still cannot call it, because every
@@ -86,9 +91,26 @@ impl AgentChat {
             dispatcher,
             limits,
             model,
+            model_registry: None,
             remote_vocal_enabled: false,
             staged_audio_registry: None,
         }
+    }
+
+    /// Reads the active model from the shared registry on every turn, so a
+    /// model switched in the panel takes effect on the next turn.
+    pub fn with_model_registry(mut self, registry: Arc<AgentModelRegistry>) -> Self {
+        self.model_registry = Some(registry);
+        self
+    }
+
+    /// The model id the next [`CompletionRequest`] will carry: the registry's
+    /// active model when one is attached, otherwise the configured static one.
+    pub fn active_model(&self) -> String {
+        self.model_registry
+            .as_ref()
+            .map(|registry| registry.active_model())
+            .unwrap_or_else(|| self.model.clone())
     }
 
     /// Supplies the staging registry so an attached file can become a registry
@@ -499,7 +521,7 @@ impl AgentChat {
                 full_system_prompt.clone()
             };
             let req = CompletionRequest {
-                model: self.model.clone(),
+                model: self.active_model(),
                 system_prompt,
                 messages: conversation_messages.clone(),
                 tools,

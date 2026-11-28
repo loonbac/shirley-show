@@ -24,6 +24,9 @@ const { createAgentAttachmentChip } = await import(pathToFileURL(chipModulePath)
 const toolCardModulePath = resolve(process.cwd(), 'frontend/js/components/molecules/agent-tool-card.js');
 const { createAgentToolCard } = await import(pathToFileURL(toolCardModulePath).href);
 
+const modelSelectorModulePath = resolve(process.cwd(), 'frontend/js/components/molecules/agent-model-selector.js');
+const { createAgentModelSelector } = await import(pathToFileURL(modelSelectorModulePath).href);
+
 const composerModulePath = resolve(process.cwd(), 'frontend/js/components/organisms/agent-chat-composer.js');
 const { createAgentChatComposer } = await import(pathToFileURL(composerModulePath).href);
 
@@ -565,6 +568,127 @@ console.log('Running Agent Chat UI Components and Behaviors Test Harness...');
 
   panel.destroy();
   console.log('✓ 14. Typing indicator supports dynamic label, setLabel, and panel propagation');
+}
+
+// 15. Molecule: Agent Model Selector (input + datalist + save + aria-live feedback)
+{
+  let savedValue = null;
+  const selector = createAgentModelSelector({
+    model: 'gpt-4o-mini',
+    suggestions: ['gpt-4o-mini', 'gpt-4o'],
+    status: 'idle',
+    statusMessage: '',
+    onSave: (value) => { savedValue = value; },
+  });
+
+  assert.ok(selector.el.classList.contains('agent-model-selector'));
+  assert.equal(selector.el.getAttribute('role'), 'group');
+  assert.equal(selector.el.getAttribute('aria-label'), 'Chat model');
+
+  const inputEl = selector.inputEl;
+  assert.ok(inputEl.classList.contains('agent-model-selector-input'));
+  assert.equal(inputEl.value, 'gpt-4o-mini', 'Current model must be visible in the input');
+  const datalistId = inputEl.getAttribute('list');
+  assert.ok(datalistId, 'Input must reference a datalist via the list attribute');
+  assert.equal(selector.datalistEl.getAttribute('id'), datalistId);
+  const options = selector.el.querySelectorAll('option');
+  assert.equal(options.length, 2, 'One datalist option per suggestion');
+  assert.equal(options[0].getAttribute('value'), 'gpt-4o-mini');
+  assert.equal(options[1].getAttribute('value'), 'gpt-4o');
+
+  // Accessible label is wired to the input
+  const labelEl = selector.el.querySelector('.agent-model-selector-label');
+  assert.ok(labelEl !== null);
+  assert.equal(labelEl.getAttribute('for'), inputEl.getAttribute('id'));
+
+  // Status live region
+  assert.equal(selector.statusEl.getAttribute('aria-live'), 'polite');
+  assert.equal(selector.statusEl.getAttribute('role'), 'status');
+
+  // Save dispatches the typed value
+  inputEl.value = 'gpt-4o';
+  selector.saveBtnEl.dispatchEvent(new Event('click'));
+  assert.equal(savedValue, 'gpt-4o', 'Save button must emit the input value');
+
+  // update() re-renders suggestions and the visible model
+  selector.update({ suggestions: ['a', 'b', 'c'], model: 'm-new', status: 'saved', statusMessage: 'Saved' });
+  assert.equal(selector.el.querySelectorAll('option').length, 3);
+  assert.equal(selector.inputEl.value, 'm-new');
+  assert.ok(selector.el.classList.contains('is-saved'));
+  assert.equal(selector.statusEl.textContent, 'Saved');
+  assert.equal(selector.saveBtnEl.hasAttribute('disabled'), false);
+
+  // saving state disables the save button and shows feedback
+  selector.update({ status: 'saving', statusMessage: 'Saving…', model: 'm-keep' });
+  assert.ok(selector.el.classList.contains('is-saving'));
+  assert.equal(selector.saveBtnEl.hasAttribute('disabled'), true, 'Save must be disabled while saving');
+  assert.equal(selector.statusEl.textContent, 'Saving…');
+  assert.equal(selector.inputEl.value, 'm-new', 'Input keeps the typed text while saving');
+
+  // error state re-enables save and flags the error
+  selector.update({ status: 'error', statusMessage: 'Invalid model', model: 'm-active' });
+  assert.ok(selector.el.classList.contains('is-error'));
+  assert.equal(selector.saveBtnEl.hasAttribute('disabled'), false);
+  assert.equal(selector.statusEl.textContent, 'Invalid model');
+  assert.equal(selector.inputEl.value, 'm-active', 'After an error the input reverts to the active model');
+
+  // save click while saving must not dispatch
+  selector.update({ status: 'saving', statusMessage: 'Saving…' });
+  savedValue = null;
+  selector.saveBtnEl.dispatchEvent(new Event('click'));
+  assert.equal(savedValue, null, 'Save must not dispatch while a save is in flight');
+
+  console.log('✓ 15. Agent model selector renders input+datalist+save and reflects status feedback');
+}
+
+// 16. Organism: Agent Chat Panel header hosts the model selector (reachable from every screen)
+{
+  let savedModel = null;
+  const panel = createAgentChatPanel({
+    isOpen: true,
+    activeContext: null,
+    messages: [],
+    pending: false,
+    draft: '',
+    attachment: null,
+    model: 'gpt-4o-mini',
+    modelSuggestions: ['gpt-4o-mini', 'gpt-4o'],
+    modelStatus: 'idle',
+    modelStatusMessage: '',
+    onClose: () => {},
+    onSend: () => {},
+    onChangeDraft: () => {},
+    onAttachClick: () => {},
+    onRemoveAttachment: () => {},
+    onSaveModel: (value) => { savedModel = value; },
+  });
+
+  const headerEl = panel.dialogEl.querySelector('.agent-chat-header');
+  const selectorEl = headerEl.querySelector('.agent-model-selector');
+  assert.ok(selectorEl !== null, 'Model selector must live inside the panel header');
+  const inputEl = selectorEl.querySelector('.agent-model-selector-input');
+  assert.equal(inputEl.value, 'gpt-4o-mini');
+  assert.equal(selectorEl.querySelectorAll('option').length, 2);
+
+  // Panel update propagates model state to the selector
+  panel.update({ model: 'gpt-4o', modelStatus: 'saved', modelStatusMessage: 'Saved', modelSuggestions: ['gpt-4o'] });
+  assert.equal(inputEl.value, 'gpt-4o', 'Panel update must refresh the visible model');
+  assert.ok(selectorEl.classList.contains('is-saved'));
+  assert.equal(selectorEl.querySelector('.agent-model-selector-status').textContent, 'Saved');
+  assert.equal(selectorEl.querySelectorAll('option').length, 1);
+
+  // Save button in the header dispatches onSaveModel with the typed value
+  inputEl.value = 'gpt-4o-mini';
+  selectorEl.querySelector('.agent-model-selector-save').dispatchEvent(new Event('click'));
+  assert.equal(savedModel, 'gpt-4o-mini');
+
+  // Unrelated panel updates must not clobber the selector state
+  panel.update({ pending: true });
+  assert.equal(inputEl.value, 'gpt-4o-mini');
+  assert.ok(selectorEl.classList.contains('is-saved'), 'Status must survive unrelated updates');
+
+  panel.destroy();
+  console.log('✓ 16. Agent chat panel header hosts the model selector and propagates updates');
 }
 
 console.log('All Agent Chat UI Components and Behaviors tests passed!');

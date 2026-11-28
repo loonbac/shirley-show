@@ -263,6 +263,48 @@ export function apiErrorFromBody(status, body) {
 }
 
 /**
+ * Loads the active chat model and the curated suggestion list (panel model switch).
+ * GET /api/agent/model -> 200 {"model": string, "suggestions": string[]}
+ *
+ * @param {{ signal?: AbortSignal }} [options={}]
+ * @returns {Promise<{ model: string, suggestions: string[] }>}
+ */
+export async function getAgentModel(options = {}) {
+  const { signal } = options;
+  return await requestJson('/api/agent/model', {
+    method: 'GET',
+    signal,
+  });
+}
+
+/**
+ * Stores a new chat model; it applies to the next turn (panel model switch).
+ * PATCH /api/agent/model with {"model": string} -> 200 same shape as GET;
+ * invalid values -> 400 {"error":"invalid_model"} and the active model is unchanged.
+ * The 400 body carries the code as a plain string, so it is normalized here into
+ * the usual ApiError code shape.
+ *
+ * @param {string} model
+ * @param {{ signal?: AbortSignal }} [options={}]
+ * @returns {Promise<{ model: string, suggestions: string[] }>}
+ */
+export async function updateAgentModel(model, options = {}) {
+  const { signal } = options;
+  try {
+    return await requestJson('/api/agent/model', {
+      method: 'PATCH',
+      body: { model },
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 400 && err.code !== 'invalid_model') {
+      throw new ApiError(400, 'invalid_model', err.message, err.field);
+    }
+    throw err;
+  }
+}
+
+/**
  * Probes the GPU processor presence state.
  * Cheap, read-only 3-second probe without side effects.
  *

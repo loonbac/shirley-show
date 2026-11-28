@@ -3,6 +3,7 @@ import { createIcon } from '../atoms/icon.js';
 import { createAgentMessageBubble } from '../molecules/agent-message-bubble.js';
 import { createAgentTypingIndicator } from '../molecules/agent-typing-indicator.js';
 import { createAgentChatProgress } from '../molecules/agent-chat-progress.js';
+import { createAgentModelSelector } from '../molecules/agent-model-selector.js';
 import { createAgentChatComposer } from './agent-chat-composer.js';
 import { useFocusTrap } from '../../behaviors/use-focus-trap.js';
 import { useStickToBottom } from '../../behaviors/use-stick-to-bottom.js';
@@ -87,6 +88,10 @@ function getLastChild(parent) {
  *   draft?: string,
  *   attachment?: any,
  *   notice?: { code: string, message: string, retryable: boolean } | null,
+ *   model?: string,
+ *   modelSuggestions?: string[],
+ *   modelStatus?: 'idle' | 'loading' | 'saving' | 'saved' | 'error',
+ *   modelStatusMessage?: string,
  *   onClose: () => void,
  *   onSend: (message: string) => void,
  *   onChangeDraft?: (text: string) => void,
@@ -94,6 +99,7 @@ function getLastChild(parent) {
  *   onAttachClick?: () => void,
  *   onRemoveAttachment?: () => void,
  *   onRetry?: () => void,
+ *   onSaveModel?: (model: string) => void,
  * }} props
  * @returns {{
  *   el: HTMLElement,
@@ -102,6 +108,7 @@ function getLastChild(parent) {
  *   closeBtnEl: HTMLElement,
  *   transcriptEl: HTMLElement,
  *   composer: any,
+ *   modelSelector: any,
  *   update: (props: Partial<typeof props>) => void,
  *   destroy: () => void,
  * }}
@@ -117,6 +124,10 @@ export function createAgentChatPanel(props) {
     draft = '',
     attachment = null,
     notice = null,
+    model = '',
+    modelSuggestions = [],
+    modelStatus = 'idle',
+    modelStatusMessage = '',
     onClose,
     onSend,
     onChangeDraft,
@@ -124,6 +135,7 @@ export function createAgentChatPanel(props) {
     onAttachClick,
     onRemoveAttachment,
     onRetry,
+    onSaveModel,
   } = props;
 
   // Header Title
@@ -157,7 +169,24 @@ export function createAgentChatPanel(props) {
     [closeIcon]
   );
 
-  const headerLeft = createElement('div', { class: 'agent-chat-header-left' }, [titleGroup, contextBadgeEl]);
+  // Model selector molecule in the header, reachable from every screen (S1/T2)
+  const modelSelector = createAgentModelSelector({
+    model,
+    suggestions: modelSuggestions,
+    status: modelStatus,
+    statusMessage: modelStatusMessage,
+    onSave: (value) => {
+      if (typeof onSaveModel === 'function') {
+        onSaveModel(value);
+      }
+    },
+  });
+
+  const headerLeft = createElement('div', { class: 'agent-chat-header-left' }, [
+    titleGroup,
+    contextBadgeEl,
+    modelSelector.el,
+  ]);
   const headerRight = createElement('div', { class: 'agent-chat-header-right' }, [closeBtnEl]);
   const headerEl = createElement('header', { class: 'agent-chat-header' }, [headerLeft, headerRight]);
 
@@ -508,6 +537,32 @@ export function createAgentChatPanel(props) {
       noticeChanged = true;
     }
 
+    let modelChanged = false;
+    if (nextProps.model !== undefined && nextProps.model !== model) {
+      model = nextProps.model;
+      modelChanged = true;
+    }
+    if (nextProps.modelSuggestions !== undefined && nextProps.modelSuggestions !== modelSuggestions) {
+      modelSuggestions = nextProps.modelSuggestions;
+      modelChanged = true;
+    }
+    if (nextProps.modelStatus !== undefined && nextProps.modelStatus !== modelStatus) {
+      modelStatus = nextProps.modelStatus;
+      modelChanged = true;
+    }
+    if (nextProps.modelStatusMessage !== undefined && nextProps.modelStatusMessage !== modelStatusMessage) {
+      modelStatusMessage = nextProps.modelStatusMessage;
+      modelChanged = true;
+    }
+    if (modelChanged) {
+      modelSelector.update({
+        model,
+        suggestions: modelSuggestions,
+        status: modelStatus,
+        statusMessage: modelStatusMessage,
+      });
+    }
+
     if (nextProps.onClose !== undefined) onClose = nextProps.onClose;
     if (nextProps.onSend !== undefined) onSend = nextProps.onSend;
     if (nextProps.onChangeDraft !== undefined) onChangeDraft = nextProps.onChangeDraft;
@@ -518,6 +573,7 @@ export function createAgentChatPanel(props) {
       onRetry = nextProps.onRetry;
       noticeChanged = true;
     }
+    if (nextProps.onSaveModel !== undefined) onSaveModel = nextProps.onSaveModel;
 
     composer.update({
       draft: nextProps.draft,
@@ -568,6 +624,7 @@ export function createAgentChatPanel(props) {
     closeBtnEl,
     transcriptEl,
     composer,
+    modelSelector,
     update,
     destroy,
   };
