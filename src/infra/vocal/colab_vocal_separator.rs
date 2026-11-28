@@ -14,6 +14,7 @@ use super::colab_vocal_separator_config::{
     ColabVocalSeparatorConfig, cli_silence_timeout_secs, gpu_assign_window, gpu_attempt_timeout,
     gpu_chain, pipeline_reserve,
 };
+use super::progress::{self, stages};
 use crate::ports::vocal_separator::{
     SeparatedAudio, VocalSeparationError, VocalSeparationRequest, VocalSeparator,
 };
@@ -706,6 +707,7 @@ impl ColabVocalSeparator {
             .checked_sub(start.elapsed())
             .ok_or(VocalSeparationError::SeparationTimeout)?;
 
+        progress::report(stages::UPLOADING.0, stages::UPLOADING.1);
         let mut upload_cmd = Command::new(&self.config.colab_bin);
         upload_cmd.kill_on_drop(true);
         upload_cmd.args([
@@ -810,6 +812,7 @@ impl ColabVocalSeparator {
         let silence_secs = cli_silence_timeout_secs(exec_timeout);
         let silence_arg = silence_secs.to_string();
 
+        progress::report(stages::SEPARATING.0, stages::SEPARATING.1);
         let mut exec_cmd = Command::new(&self.config.colab_bin);
         exec_cmd.kill_on_drop(true);
         exec_cmd.args([
@@ -894,6 +897,7 @@ impl ColabVocalSeparator {
             .checked_sub(start.elapsed())
             .ok_or(VocalSeparationError::SeparationTimeout)?;
 
+        progress::report(stages::DOWNLOADING.0, stages::DOWNLOADING.1);
         if let Some(parent) = request.output_path.parent() {
             let _ = tokio::fs::create_dir_all(parent).await;
         }
@@ -926,6 +930,7 @@ impl ColabVocalSeparator {
             .checked_sub(start.elapsed())
             .ok_or(VocalSeparationError::SeparationTimeout)?;
 
+        progress::report(stages::VERIFYING.0, stages::VERIFYING.1);
         let local_sha = self
             .compute_sha256(&request.output_path, verify_sha_timeout)
             .await?;

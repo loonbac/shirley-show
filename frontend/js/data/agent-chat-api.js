@@ -92,8 +92,9 @@ export function validateAudioAttachment(file) {
 }
 
 /**
- * Dispatches a chat message to Ressy AI Agent backend.
- * Uses JSON for text-only messages, and FormData for turns with an attached audio file.
+ * Builds the request body for a chat turn, shared by the sync and async endpoints.
+ * Uses FormData for turns with an attached file, JSON otherwise.
+ * Client-side attachment validation throws the same ApiError the sync endpoint always threw.
  *
  * @param {{
  *   message: string,
@@ -101,18 +102,13 @@ export function validateAudioAttachment(file) {
  *   presentationId?: string | null,
  *   eventId?: string | null,
  *   stagedAudioId?: string | null,
+ *   conversationId?: string | null,
+ *   sessionId?: string | null,
  *   attachment?: File | null,
- *   signal?: AbortSignal,
  * }} options
- * @returns {Promise<{
- *   message: string,
- *   actions_taken: Array<any>,
- *   active_presentation_id: string | null,
- *   active_event_id: string | null,
- *   notice: { code: string, retryable: boolean } | null,
- * }>}
+ * @returns {{ body: FormData | Object }}
  */
-export async function sendAgentChatMessage(options) {
+function buildChatRequestBody(options) {
   const {
     message,
     history = [],
@@ -122,7 +118,6 @@ export async function sendAgentChatMessage(options) {
     conversationId = null,
     sessionId = null,
     attachment = null,
-    signal,
   } = options;
 
   const activeSessionId = sessionId || options.session_id || null;
@@ -152,16 +147,7 @@ export async function sendAgentChatMessage(options) {
       formData.append('session_id', activeSessionId);
     }
     formData.append('file', attachment);
-
-    try {
-      return await requestJson('/api/agent/chat', {
-        method: 'POST',
-        body: formData,
-        signal,
-      });
-    } catch (err) {
-      throw classifyChatError(err);
-    }
+    return { body: formData };
   }
 
   const jsonBody = {
@@ -173,16 +159,107 @@ export async function sendAgentChatMessage(options) {
     ...(conversationId ? { conversation_id: conversationId } : {}),
     ...(activeSessionId ? { session_id: activeSessionId } : {}),
   };
+  return { body: jsonBody };
+}
+
+/**
+ * Dispatches a chat message to Ressy AI Agent backend (synchronous endpoint).
+ * Uses JSON for text-only messages, and FormData for turns with an attached audio file.
+ *
+ * @param {{
+ *   message: string,
+ *   history?: Array<{ role: 'user' | 'assistant', content: string }>,
+ *   presentationId?: string | null,
+ *   eventId?: string | null,
+ *   stagedAudioId?: string | null,
+ *   attachment?: File | null,
+ *   signal?: AbortSignal,
+ * }} options
+ * @returns {Promise<{
+ *   message: string,
+ *   actions_taken: Array<any>,
+ *   active_presentation_id: string | null,
+ *   active_event_id: string | null,
+ *   notice: { code: string, retryable: boolean } | null,
+ * }>}
+ */
+export async function sendAgentChatMessage(options) {
+  const { signal } = options;
+  const { body } = buildChatRequestBody(options);
 
   try {
     return await requestJson('/api/agent/chat', {
       method: 'POST',
-      body: jsonBody,
+      body,
       signal,
     });
   } catch (err) {
     throw classifyChatError(err);
   }
+}
+
+/**
+ * Starts an asynchronous agent turn (POST /api/agent/chat/turns).
+ * Same request body/parsing and same validation errors as the sync endpoint;
+ * on success the server answers 202 {"turn_id": "...", "status": "running"} and
+ * the turn keeps running server-side. A 404/405 means the server predates this
+ * endpoint and the caller should fall back to sendAgentChatMessage.
+ *
+ * @param {Parameters<typeof sendAgentChatMessage>[0]} options
+ * @returns {Promise<{ turn_id: string, status: string }>}
+ */
+export async function startAgentChatTurn(options) {
+  const { signal } = options;
+  const { body } = buildChatRequestBody(options);
+
+  try {
+    return await requestJson('/api/agent/chat/turns', {
+      method: 'POST',
+      body,
+      signal,
+    });
+  } catch (err) {
+    throw classifyChatError(err);
+  }
+}
+
+/**
+ * Polls an asynchronous agent turn (GET /api/agent/chat/turns/{turn_id}).
+ *
+ * @param {string} turnId
+ * @param {{ signal?: AbortSignal }} [options={}]
+ * @returns {Promise<{
+ *   turn_id: string,
+ *   status: 'running' | 'done' | 'error',
+ *   elapsed_ms: number,
+ *   stage: string | null,
+ *   stage_label: string | null,
+ *   stages: Array<{ stage: string, label: string, at_ms: number }>,
+ *   response: Object | null,
+ *   error: { status: number, body: Object } | null,
+ * }>}
+ */
+export async function getAgentChatTurn(turnId, options = {}) {
+  const { signal } = options;
+  return await requestJson(`/api/agent/chat/turns/${encodeURIComponent(turnId)}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+/**
+ * Rebuilds the exact ApiError the sync endpoint would have thrown for a given
+ * HTTP status and error body, so async turn errors render identically.
+ *
+ * @param {number} status
+ * @param {any} body
+ * @returns {ApiError & { retryable?: boolean }}
+ */
+export function apiErrorFromBody(status, body) {
+  const errorObj = body && body.error ? body.error : {};
+  const code = errorObj.code || `http_${status}`;
+  const message = errorObj.message || `Error ${status}`;
+  return classifyChatError(new ApiError(status, code, message, errorObj.field));
 }
 
 /**

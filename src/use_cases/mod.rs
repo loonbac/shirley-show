@@ -1,6 +1,7 @@
 pub mod add_lyrics;
 pub mod add_note;
 pub mod agent_chat;
+pub mod agent_turns;
 pub mod create_presentation;
 pub mod delete_item;
 pub mod delete_presentation;
@@ -18,6 +19,10 @@ pub mod upload_track;
 pub use add_lyrics::AddLyrics;
 pub use add_note::AddNote;
 pub use agent_chat::{AgentChat, AgentChatInput, AgentChatOutput, AgentLimits};
+pub use agent_turns::{
+    AgentTurnRegistry, FINISHED_TURN_RETENTION, MAX_STORED_TURNS, TurnProgressRecorder,
+    TurnStageRecord,
+};
 pub use create_presentation::CreatePresentation;
 pub use delete_item::{DeleteItem, DeleteItemOutput};
 pub use delete_presentation::DeletePresentation;

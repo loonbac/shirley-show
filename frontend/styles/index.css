@@ -32,6 +32,7 @@
 @import "./molecules/agent-chat-trigger.css";
 @import "./molecules/agent-message-bubble.css";
 @import "./molecules/agent-typing-indicator.css";
+@import "./molecules/agent-chat-progress.css";
 @import "./molecules/agent-attachment-chip.css";
 @import "./molecules/agent-tool-card.css";
 

@@ -1,6 +1,11 @@
 import { createAgentChatPanel } from '../components/organisms/agent-chat-panel.js';
 import { createAgentFloatingTrigger } from '../components/molecules/agent-chat-trigger.js';
-import { sendAgentChatMessage } from '../data/agent-chat-api.js';
+import {
+  sendAgentChatMessage,
+  startAgentChatTurn,
+  getAgentChatTurn,
+  apiErrorFromBody,
+} from '../data/agent-chat-api.js';
 import { emitAgentRefresh } from '../core/state/agent-refresh.js';
 import { activePresentationContextSignal } from '../core/state/active-presentation-context.js';
 import { stageModeSignal } from '../core/state/stage-mode-state.js';
@@ -9,6 +14,55 @@ import { isVocalSeparationIntent } from '../utils/validation/is-vocal-separation
 import { isStagedAudioUnrelated } from '../utils/validation/is-staged-audio-unrelated.js';
 
 let activeAgentChatController = null;
+
+// sessionStorage key holding the in-flight async turn id so polling resumes after a page reload
+const TURN_STORAGE_KEY = 'ressy_agent_turn_id';
+const DEFAULT_POLL_INTERVAL_MS = 1500;
+const MAX_POLL_FAILURES = 10;
+
+function readPersistedTurnId() {
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+      const value = sessionStorage.getItem(TURN_STORAGE_KEY);
+      return typeof value === 'string' && value ? value : null;
+    }
+  } catch {
+    // storage unavailable (private mode, tests): nothing to resume
+  }
+  return null;
+}
+
+function persistTurnId(turnId) {
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+      sessionStorage.setItem(TURN_STORAGE_KEY, turnId);
+    }
+  } catch {
+    // storage unavailable: the turn still runs, it just won't survive a reload
+  }
+}
+
+function clearPersistedTurnId() {
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+      sessionStorage.removeItem(TURN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * True when the async turns endpoint is not usable on this server (404/405 from an
+ * older build) or the request never reached it (network error): the caller must
+ * fall back to the synchronous POST /api/agent/chat.
+ * @param {any} err
+ * @returns {boolean}
+ */
+function isAsyncUnsupportedError(err) {
+  const status = err && typeof err.status === 'number' ? err.status : null;
+  return status === 404 || status === 405 || status === 0;
+}
 
 /**
  * Returns the currently active agent chat controller singleton instance, if initialized.
@@ -41,6 +95,10 @@ export function createAgentChatController(deps) {
   const {
     chatState,
     sendAgentChatMessageFn = sendAgentChatMessage,
+    startAgentChatTurnFn = startAgentChatTurn,
+    getAgentChatTurnFn = getAgentChatTurn,
+    pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+    maxPollFailures = MAX_POLL_FAILURES,
   } = deps;
 
   const sessionId =
@@ -70,6 +128,7 @@ export function createAgentChatController(deps) {
     messages: chatState.get().messages,
     pending: chatState.get().pending,
     pendingLabel: chatState.get().pendingLabel,
+    progress: chatState.get().progress,
     draft: chatState.get().draft,
     attachment: chatState.get().attachment,
     notice: chatState.get().notice,
@@ -101,12 +160,14 @@ export function createAgentChatController(deps) {
       messages: newState.messages,
       pending: newState.pending,
       pendingLabel: newState.pendingLabel,
+      progress: newState.progress,
       draft: newState.draft,
       attachment: newState.attachment,
       notice: newState.notice,
     });
     floatingTrigger.update({
       isOpen: newState.isOpen,
+      isBusy: newState.pending && !newState.isOpen,
     });
   });
 
@@ -114,6 +175,7 @@ export function createAgentChatController(deps) {
   const floatingTrigger = createAgentFloatingTrigger({
     isOpen: chatState.get().isOpen,
     isHidden: stageModeSignal ? stageModeSignal.get() : false,
+    isBusy: chatState.get().pending && !chatState.get().isOpen,
     onClick: () => {
       toggle();
     },
@@ -128,6 +190,112 @@ export function createAgentChatController(deps) {
         }
       })
     : () => {};
+
+  // ---- Async turn polling (S6/S7) -------------------------------------------
+  // The poll loop lives in this singleton controller, so navigating between
+  // screens never stops it. The in-flight turn id is persisted in sessionStorage
+  // so a full page reload resumes polling.
+  let pollTimer = null;
+  let pollFailures = 0;
+
+  function stopPolling() {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    pollFailures = 0;
+  }
+
+  function isTurnActive(turnId) {
+    const current = chatState.get();
+    return current.pending && current.progress && current.progress.turnId === turnId;
+  }
+
+  function applyTurnStatus(turn, turnId, status) {
+    if (!isTurnActive(turnId)) return;
+
+    chatState.setTurnProgress({
+      turnId,
+      stages: status && Array.isArray(status.stages) ? status.stages : [],
+      stage: status && typeof status.stage === 'string' ? status.stage : null,
+      stageLabel: status && typeof status.stage_label === 'string' ? status.stage_label : null,
+      elapsedMs: status && typeof status.elapsed_ms === 'number' ? status.elapsed_ms : 0,
+    });
+
+    if (!status || typeof status.status !== 'string') return;
+
+    if (status.status === 'done') {
+      stopPolling();
+      clearPersistedTurnId();
+      if (status.response) {
+        finishTurnWithResponse(turn, status.response);
+      } else {
+        chatState.failTurn({
+          generationId: turn.generationId,
+          error: apiErrorFromBody(0, null),
+        });
+      }
+    } else if (status.status === 'error') {
+      stopPolling();
+      clearPersistedTurnId();
+      const turnError = status.error || {};
+      const errorStatus = typeof turnError.status === 'number' ? turnError.status : 0;
+      chatState.failTurn({
+        generationId: turn.generationId,
+        error: apiErrorFromBody(errorStatus, turnError.body),
+      });
+    }
+  }
+
+  async function pollTurn(turn, turnId) {
+    if (!isTurnActive(turnId)) return;
+    try {
+      const status = await getAgentChatTurnFn(turnId, { signal: turn.abortController.signal });
+      pollFailures = 0;
+      applyTurnStatus(turn, turnId, status);
+    } catch (err) {
+      if (!isTurnActive(turnId)) return;
+      const status = err && typeof err.status === 'number' ? err.status : 0;
+      if (status === 404) {
+        // turn_not_found: unknown or expired server-side
+        stopPolling();
+        clearPersistedTurnId();
+        chatState.failTurn({ generationId: turn.generationId, error: err });
+        return;
+      }
+      pollFailures += 1;
+      if (pollFailures >= maxPollFailures) {
+        stopPolling();
+        clearPersistedTurnId();
+        chatState.failTurn({ generationId: turn.generationId, error: err });
+      }
+      // transient network errors: keep polling, the turn may still finish
+    }
+  }
+
+  function beginAsyncTurn(turn, turnId) {
+    persistTurnId(turnId);
+    chatState.setTurnProgress({
+      turnId,
+      stages: [],
+      stage: null,
+      stageLabel: null,
+      elapsedMs: 0,
+    });
+    stopPolling();
+    pollTimer = setInterval(() => {
+      pollTurn(turn, turnId);
+    }, pollIntervalMs);
+    // First poll immediately so the first stage appears without waiting a cycle
+    pollTurn(turn, turnId);
+  }
+
+  // Resume an in-flight async turn persisted before a page reload (S6/S4)
+  const persistedTurnId = readPersistedTurnId();
+  if (persistedTurnId && !chatState.get().pending) {
+    const resumedTurn = chatState.resumeTurn({ turnId: persistedTurnId });
+    beginAsyncTurn(resumedTurn, persistedTurnId);
+  }
 
   async function handleSend(userMessage) {
     const priorState = chatState.get();
@@ -164,118 +332,145 @@ export function createAgentChatController(deps) {
       (priorState.activeContext && !isEventContext ? priorState.activeContext.id : null);
     const eventId = isEventContext && !priorState.conversationPresentationId ? priorState.activeContext.id : null;
 
+    const requestOptions = {
+      message: userMessage,
+      history,
+      presentationId,
+      eventId,
+      stagedAudioId,
+      conversationId: priorState.conversationId || null,
+      sessionId,
+      attachment,
+      signal: turn.abortController.signal,
+    };
+
+    // S6: try the async turns endpoint first; older servers (404/405) fall back
+    // to the synchronous POST /api/agent/chat with the exact same body.
+    let turnId = null;
     try {
-      const response = await sendAgentChatMessageFn({
-        message: userMessage,
-        history,
-        presentationId,
-        eventId,
-        stagedAudioId,
-        conversationId: priorState.conversationId || null,
-        sessionId,
-        attachment,
-        signal: turn.abortController.signal,
-      });
-
-      chatState.resolveTurn({
-        generationId: turn.generationId,
-        response,
-      });
-
-      // Emit reactive refresh signals for confirmed actions
-      const actions = (response && response.actions_taken) || [];
-      let refreshedCatalog = false;
-      let refreshedEvents = false;
-      const refreshedPresentationIds = new Set();
-
-      for (const act of actions) {
-        if (act.status !== 'success') continue;
-
-        if ((act.tool === 'create_presentation' || act.tool === 'renombrar_presentacion') && !refreshedCatalog) {
-          emitAgentRefresh({ scope: 'catalog' });
-          refreshedCatalog = true;
-        }
-
-        if (act.tool === 'eliminar_presentacion') {
-          const targetId = act.presentation_id || response.active_presentation_id;
-          if (targetId) {
-            emitAgentRefresh({ scope: 'presentation', presentationId: targetId, removed: true });
-            refreshedPresentationIds.add(targetId);
-          }
-          if (!refreshedCatalog) {
-            emitAgentRefresh({ scope: 'catalog' });
-            refreshedCatalog = true;
-          }
-        } else if (act.tool === 'eliminar_evento') {
-          const targetEventId = act.event_id || response.active_event_id;
-          if (targetEventId) {
-            emitAgentRefresh({ scope: 'event', eventId: targetEventId, removed: true });
-          }
-          if (!refreshedEvents) {
-            emitAgentRefresh({ scope: 'events' });
-            refreshedEvents = true;
-          }
-        } else if (
-          act.tool === 'add_lyrics' ||
-          act.tool === 'add_note' ||
-          act.tool === 'add_track_from_staged' ||
-          act.tool === 'renombrar_presentacion' ||
-          act.tool === 'reordenar_elemento' ||
-          act.tool === 'editar_elemento' ||
-          act.tool === 'eliminar_elemento'
-        ) {
-          const targetId = act.presentation_id || response.active_presentation_id;
-          if (targetId) {
-            emitAgentRefresh({ scope: 'presentation', presentationId: targetId });
-            refreshedPresentationIds.add(targetId);
-          }
-        } else if (
-          act.tool === 'crear_evento' ||
-          act.tool === 'editar_evento' ||
-          act.tool === 'reabrir_evento' ||
-          act.tool === 'finalizar_evento'
-        ) {
-          if (!refreshedEvents) {
-            emitAgentRefresh({ scope: 'events' });
-            refreshedEvents = true;
-          }
-          const targetEventId = act.event_id || response.active_event_id;
-          if (targetEventId) {
-            emitAgentRefresh({ scope: 'event', eventId: targetEventId });
-          }
-        } else if (
-          act.tool === 'vender_entradas' ||
-          act.tool === 'confirmar_pago_entrada' ||
-          act.tool === 'registrar_gasto' ||
-          act.tool === 'registrar_interesado' ||
-          act.tool === 'checkin_entrada' ||
-          act.tool === 'editar_gasto' ||
-          act.tool === 'editar_interesado' ||
-          act.tool === 'confirmar_interesado' ||
-          act.tool === 'eliminar_entrada' ||
-          act.tool === 'eliminar_gasto' ||
-          act.tool === 'eliminar_interesado' ||
-          act.tool === 'subir_afiche'
-        ) {
-          const targetEventId = act.event_id || response.active_event_id;
-          if (targetEventId) {
-            emitAgentRefresh({ scope: 'event', eventId: targetEventId });
-          }
-        }
+      const startResult = await startAgentChatTurnFn(requestOptions);
+      if (startResult && typeof startResult.turn_id === 'string' && startResult.turn_id) {
+        turnId = startResult.turn_id;
       }
-
-      // A result addressed to a repertoire refreshes its open view even when the
-      // user navigated away and the turn produced no explicit item action.
-      const destinationPresentationId =
-        (response && response.active_presentation_id) || chatState.get().conversationPresentationId;
-      if (destinationPresentationId && !refreshedPresentationIds.has(destinationPresentationId)) {
-        emitAgentRefresh({ scope: 'presentation', presentationId: destinationPresentationId });
+    } catch (err) {
+      if (!isAsyncUnsupportedError(err)) {
+        // Validation and server errors behave exactly like the sync endpoint
+        chatState.failTurn({ generationId: turn.generationId, error: err });
+        return;
       }
+      // Async unsupported/unreachable: fall through to the sync endpoint
+    }
+
+    if (turnId) {
+      beginAsyncTurn(turn, turnId);
+      return;
+    }
+
+    try {
+      const response = await sendAgentChatMessageFn(requestOptions);
+      finishTurnWithResponse(turn, response);
     } catch (err) {
       chatState.failTurn({
         generationId: turn.generationId,
         error: err,
       });
+    }
+  }
+
+  function finishTurnWithResponse(turn, response) {
+    chatState.resolveTurn({
+      generationId: turn.generationId,
+      response,
+    });
+
+    // Emit reactive refresh signals for confirmed actions
+    const actions = (response && response.actions_taken) || [];
+    let refreshedCatalog = false;
+    let refreshedEvents = false;
+    const refreshedPresentationIds = new Set();
+
+    for (const act of actions) {
+      if (act.status !== 'success') continue;
+
+      if ((act.tool === 'create_presentation' || act.tool === 'renombrar_presentacion') && !refreshedCatalog) {
+        emitAgentRefresh({ scope: 'catalog' });
+        refreshedCatalog = true;
+      }
+
+      if (act.tool === 'eliminar_presentacion') {
+        const targetId = act.presentation_id || response.active_presentation_id;
+        if (targetId) {
+          emitAgentRefresh({ scope: 'presentation', presentationId: targetId, removed: true });
+          refreshedPresentationIds.add(targetId);
+        }
+        if (!refreshedCatalog) {
+          emitAgentRefresh({ scope: 'catalog' });
+          refreshedCatalog = true;
+        }
+      } else if (act.tool === 'eliminar_evento') {
+        const targetEventId = act.event_id || response.active_event_id;
+        if (targetEventId) {
+          emitAgentRefresh({ scope: 'event', eventId: targetEventId, removed: true });
+        }
+        if (!refreshedEvents) {
+          emitAgentRefresh({ scope: 'events' });
+          refreshedEvents = true;
+        }
+      } else if (
+        act.tool === 'add_lyrics' ||
+        act.tool === 'add_note' ||
+        act.tool === 'add_track_from_staged' ||
+        act.tool === 'renombrar_presentacion' ||
+        act.tool === 'reordenar_elemento' ||
+        act.tool === 'editar_elemento' ||
+        act.tool === 'eliminar_elemento'
+      ) {
+        const targetId = act.presentation_id || response.active_presentation_id;
+        if (targetId) {
+          emitAgentRefresh({ scope: 'presentation', presentationId: targetId });
+          refreshedPresentationIds.add(targetId);
+        }
+      } else if (
+        act.tool === 'crear_evento' ||
+        act.tool === 'editar_evento' ||
+        act.tool === 'reabrir_evento' ||
+        act.tool === 'finalizar_evento'
+      ) {
+        if (!refreshedEvents) {
+          emitAgentRefresh({ scope: 'events' });
+          refreshedEvents = true;
+        }
+        const targetEventId = act.event_id || response.active_event_id;
+        if (targetEventId) {
+          emitAgentRefresh({ scope: 'event', eventId: targetEventId });
+        }
+      } else if (
+        act.tool === 'vender_entradas' ||
+        act.tool === 'confirmar_pago_entrada' ||
+        act.tool === 'registrar_gasto' ||
+        act.tool === 'registrar_interesado' ||
+        act.tool === 'checkin_entrada' ||
+        act.tool === 'editar_gasto' ||
+        act.tool === 'editar_interesado' ||
+        act.tool === 'confirmar_interesado' ||
+        act.tool === 'eliminar_entrada' ||
+        act.tool === 'eliminar_gasto' ||
+        act.tool === 'eliminar_interesado' ||
+        act.tool === 'subir_afiche'
+      ) {
+        const targetEventId = act.event_id || response.active_event_id;
+        if (targetEventId) {
+          emitAgentRefresh({ scope: 'event', eventId: targetEventId });
+        }
+      }
+    }
+
+    // A result addressed to a repertoire refreshes its open view even when the
+    // user navigated away and the turn produced no explicit item action.
+    const destinationPresentationId =
+      (response && response.active_presentation_id) || chatState.get().conversationPresentationId;
+    if (destinationPresentationId && !refreshedPresentationIds.has(destinationPresentationId)) {
+      emitAgentRefresh({ scope: 'presentation', presentationId: destinationPresentationId });
     }
   }
 
@@ -316,6 +511,7 @@ export function createAgentChatController(deps) {
     unsubscribeContext();
     unsubscribeState();
     unsubscribeStageMode();
+    stopPolling();
     chatState.cancelTurn();
     panel.destroy();
     if (typeof floatingTrigger.destroy === 'function') {

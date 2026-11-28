@@ -81,6 +81,13 @@ pub fn create_router(state: AppState) -> Router {
             "/api/agent/chat",
             post(agent::chat).layer(DefaultBodyLimit::max(101 * 1024 * 1024)),
         )
+        // Async turns (S6/S7): same body as /api/agent/chat, answered 202 right
+        // away; the turn keeps running server-side and is polled via the GET.
+        .route(
+            "/api/agent/chat/turns",
+            post(agent::start_turn).layer(DefaultBodyLimit::max(101 * 1024 * 1024)),
+        )
+        .route("/api/agent/chat/turns/{turn_id}", get(agent::get_turn))
         .route("/api/agent/gpu-status", get(agent::gpu_status))
         .route(
             "/api/eventos",

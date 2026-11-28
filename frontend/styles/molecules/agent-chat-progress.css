@@ -1,0 +1,119 @@
+/* Progress card shown in the chat panel while an async agent turn runs (S7).
+   Uses the shared tokens like the typing indicator and notice banner. */
+
+.agent-chat-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  width: 100%;
+  margin-bottom: var(--space-3, 12px);
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  background-color: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border-subtle, #ede7db);
+  border-left: 3px solid var(--color-primary, #b8860b);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.agent-chat-progress-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+
+/* Current stage label, prominent */
+.agent-chat-progress-label {
+  font-size: var(--font-size-base, 1rem);
+  font-weight: 600;
+  color: var(--color-text, #1c1917);
+  overflow-wrap: break-word;
+}
+
+.agent-chat-progress-elapsed {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--color-text-muted, #574f45);
+  white-space: nowrap;
+}
+
+/* Ordered stage list */
+.agent-chat-progress-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agent-chat-progress-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  font-size: var(--font-size-sm, 0.875rem);
+  color: var(--color-text-muted, #574f45);
+  min-height: 20px;
+}
+
+.agent-chat-progress-stage.is-current {
+  color: var(--color-text, #1c1917);
+  font-weight: 600;
+}
+
+.agent-chat-progress-stage.is-done {
+  color: var(--color-text-muted, #574f45);
+}
+
+.agent-chat-progress-check {
+  color: var(--color-primary, #b8860b);
+  flex-shrink: 0;
+}
+
+/* Subtle spinner for the current stage (reuses the atom spinner look) */
+.agent-chat-progress-spinner {
+  display: inline-block;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--color-border, #e2dbce);
+  border-top-color: var(--color-primary, #b8860b);
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: agent-chat-progress-spin 0.75s linear infinite;
+}
+
+.agent-chat-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-border, #e2dbce);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+/* Visually hidden live region (aria-live polite) announcing stage + elapsed */
+.agent-chat-progress-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+@keyframes agent-chat-progress-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-chat-progress-spinner {
+    animation: none !important;
+    border-top-color: var(--color-border, #e2dbce);
+  }
+}

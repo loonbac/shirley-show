@@ -2,6 +2,7 @@ import { createElement } from '../../utils/dom/create-element.js';
 import { createIcon } from '../atoms/icon.js';
 import { createAgentMessageBubble } from '../molecules/agent-message-bubble.js';
 import { createAgentTypingIndicator } from '../molecules/agent-typing-indicator.js';
+import { createAgentChatProgress } from '../molecules/agent-chat-progress.js';
 import { createAgentChatComposer } from './agent-chat-composer.js';
 import { useFocusTrap } from '../../behaviors/use-focus-trap.js';
 import { useStickToBottom } from '../../behaviors/use-stick-to-bottom.js';
@@ -81,6 +82,8 @@ function getLastChild(parent) {
  *   activeContext?: { id: string, title: string } | null,
  *   messages?: Array<any>,
  *   pending?: boolean,
+ *   pendingLabel?: string,
+ *   progress?: { turnId: string, stages: Array<any>, stage: string | null, stageLabel: string | null, elapsedMs: number } | null,
  *   draft?: string,
  *   attachment?: any,
  *   notice?: { code: string, message: string, retryable: boolean } | null,
@@ -110,6 +113,7 @@ export function createAgentChatPanel(props) {
     messages = [],
     pending = false,
     pendingLabel = 'Ressy está pensando...',
+    progress = null,
     draft = '',
     attachment = null,
     notice = null,
@@ -238,6 +242,9 @@ export function createAgentChatPanel(props) {
   // Persistent typing indicator (created once, updated via setLabel, attached/detached without touching bubbles)
   const typingIndicator = createAgentTypingIndicator({ label: pendingLabel });
 
+  // Progress card for async turns (S7): created once, rendered while a turn is being polled
+  const progressCard = createAgentChatProgress();
+
   // Map of messageId -> { message, lastContent, component }
   const messageNodes = new Map();
 
@@ -342,6 +349,25 @@ export function createAgentChatPanel(props) {
     }
   }
 
+  function syncProgressCard(nextProgress) {
+    if (nextProgress && pending) {
+      progressCard.update({
+        stages: nextProgress.stages,
+        stage: nextProgress.stage,
+        stageLabel: nextProgress.stageLabel,
+        elapsedMs: nextProgress.elapsedMs,
+      });
+      // Always (re)position: right before the typing indicator when present, else at the end
+      if (typingIndicator.el.parentNode === transcriptEl) {
+        insertNodeBefore(transcriptEl, progressCard.el, typingIndicator.el);
+      } else {
+        transcriptEl.appendChild(progressCard.el);
+      }
+    } else if (progressCard.el.parentNode === transcriptEl) {
+      removeNode(progressCard.el);
+    }
+  }
+
   function getNoticeMessage(code) {
     switch (code) {
       case 'provider_auth':
@@ -413,6 +439,7 @@ export function createAgentChatPanel(props) {
   // Initial render
   syncMessages(messages);
   syncTypingIndicator(pending, pendingLabel);
+  syncProgressCard(progress);
   renderNotice();
   stickToBottom.scrollToBottom(false);
 
@@ -425,6 +452,7 @@ export function createAgentChatPanel(props) {
     let pendingChanged = false;
     let pendingLabelChanged = false;
     let noticeChanged = false;
+    let progressChanged = false;
 
     if (nextProps.isOpen !== undefined && nextProps.isOpen !== isOpen) {
       isOpen = nextProps.isOpen;
@@ -455,6 +483,11 @@ export function createAgentChatPanel(props) {
     if (nextProps.pending !== undefined && nextProps.pending !== pending) {
       pending = nextProps.pending;
       pendingChanged = true;
+    }
+
+    if (nextProps.progress !== undefined && nextProps.progress !== progress) {
+      progress = nextProps.progress;
+      progressChanged = true;
     }
 
     if (nextProps.pendingLabel !== undefined && nextProps.pendingLabel !== pendingLabel) {
@@ -508,11 +541,15 @@ export function createAgentChatPanel(props) {
       syncTypingIndicator(pending, pendingLabel);
     }
 
+    if (messagesChanged || pendingChanged || progressChanged) {
+      syncProgressCard(progress);
+    }
+
     if (noticeChanged) {
       renderNotice();
     }
 
-    if (messagesChanged || pendingChanged) {
+    if (messagesChanged || pendingChanged || progressChanged) {
       stickToBottom.scrollToBottom(false);
     }
   }
@@ -520,6 +557,7 @@ export function createAgentChatPanel(props) {
   function destroy() {
     focusTrap.destroy();
     stickToBottom.destroy();
+    progressCard.destroy();
     messageNodes.clear();
   }
 

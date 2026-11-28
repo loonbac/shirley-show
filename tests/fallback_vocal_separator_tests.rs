@@ -343,3 +343,47 @@ fn fallback_logs_post_assignment_fallthrough() {
         "the remaining time must be logged: {stderr}"
     );
 }
+
+/// S7: the fallback composition reports `gpu_search` before the Colab/Vast
+/// selection, through the task-local progress sink.
+#[tokio::test]
+async fn fallback_reports_gpu_search_before_provider_selection() {
+    use shirley_show::infra::vocal::progress::{SEPARATION_PROGRESS, SeparationProgress};
+
+    struct Recorder {
+        events: Arc<Mutex<Vec<(String, String)>>>,
+    }
+    impl SeparationProgress for Recorder {
+        fn stage(&self, stage: &str, label: &str) {
+            self.events
+                .lock()
+                .unwrap()
+                .push((stage.to_string(), label.to_string()));
+        }
+    }
+
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let colab = RecordingSeparator::new("colab", calls.clone()).failing();
+    let vast = RecordingSeparator::new("vast", calls.clone());
+    let composed =
+        FallbackVocalSeparator::new(Arc::new(colab), Some(Arc::new(vast)), Duration::from_millis(50));
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let recorder = Recorder {
+        events: events.clone(),
+    };
+    let result = SEPARATION_PROGRESS
+        .scope(
+            Arc::new(recorder) as Arc<dyn SeparationProgress>,
+            async move { composed.separate(request(Duration::from_secs(10))).await },
+        )
+        .await
+        .expect("Vast finishes the separation");
+    assert_eq!(result.duration_secs, 12);
+    let events = events.lock().unwrap().clone();
+    assert_eq!(
+        events.first().map(|(s, l)| (s.as_str(), l.as_str())),
+        Some(("gpu_search", "Buscando GPU")),
+        "the first reported stage must be the GPU search: {events:?}"
+    );
+}

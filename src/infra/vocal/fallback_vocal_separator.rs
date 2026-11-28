@@ -12,6 +12,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::progress::{self, stages};
 use super::vast_vocal_separator::VastVocalSeparator;
 use super::vast_vocal_separator_config::{
     DEFAULT_VAST_FALLBACK_AFTER_SECS, VastVocalSeparatorConfig,
@@ -98,6 +99,9 @@ impl VocalSeparator for FallbackVocalSeparator {
         let vast = self.vast.clone();
         let budget = self.colab_assignment_budget;
         Box::pin(async move {
+            // S7: the GPU search starts before Colab/Vast selection, so the
+            // chat can show it even while Colab still owns the assignment.
+            progress::report(stages::GPU_SEARCH.0, stages::GPU_SEARCH.1);
             let Some(vast) = vast else {
                 // The existing behaviour, byte for byte: no key, no Vast.
                 return colab.separate(request).await;

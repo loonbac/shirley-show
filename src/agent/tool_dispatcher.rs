@@ -8,6 +8,7 @@ use crate::domain::ticketing::{
     ExpenseCategory, InterestStatus, Money, PaymentMethod, PaymentStatus, TicketType,
 };
 use crate::infra::sqlite::cleanup_repository::SqliteCleanupRepository;
+use crate::infra::vocal::progress;
 use crate::ports::ticketing::{CheckInOutcome, SellTicketsInput};
 use crate::state::ticketing_services::TicketingServices;
 use crate::use_cases::delete_item::DeleteItem;
@@ -827,7 +828,24 @@ impl AgentToolDispatcher {
             }
         }
 
-        // 3. Dispatch to allowed tools
+        // 3. Progress for async turns (S7): inside a `SEPARATION_PROGRESS` scope
+        // (async chat turns) the stages are recorded; everywhere else — including
+        // the synchronous endpoint — `report` is a no-op because the task-local is
+        // not set. Reported after the duplicate-call checks so a repeated call does
+        // not append a second stage.
+        match call.name.as_str() {
+            "download_youtube_track" => progress::report(
+                progress::stages::YOUTUBE.0,
+                progress::stages::YOUTUBE.1,
+            ),
+            "add_track_from_staged" => progress::report(
+                progress::stages::SAVING.0,
+                progress::stages::SAVING.1,
+            ),
+            _ => {}
+        }
+
+        // 4. Dispatch to allowed tools
         match call.name.as_str() {
             "create_presentation" => {
                 let args: CreatePresentationArgs = match serde_json::from_str(&call.arguments) {

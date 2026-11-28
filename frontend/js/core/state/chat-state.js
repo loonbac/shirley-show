@@ -30,6 +30,8 @@ export function createChatState(initialState = {}, options = {}) {
     conversationPresentationId: null,
     sessionId: initialState.sessionId || null,
     notice: null,
+    // Async turn progress (S6/S7): { turnId, stages, stage, stageLabel, elapsedMs } while polling
+    progress: null,
     ...initialState,
   };
 
@@ -195,6 +197,7 @@ export function createChatState(initialState = {}, options = {}) {
       vocalSeparationPending: isVocalIntent,
       stagedAudioId: activeStagedAudioId,
       notice: null,
+      progress: null,
       messages: [...state.messages, userMessage],
     };
     notify();
@@ -203,6 +206,64 @@ export function createChatState(initialState = {}, options = {}) {
       generationId,
       abortController: currentAbortController,
     };
+  }
+
+  /**
+   * Resumes an in-flight async turn after a page reload (S6/S4): the turn keeps
+   * running server-side, so the controller only re-attaches polling. No user
+   * message is re-added; the response will be appended when the turn finishes.
+   *
+   * @param {{ turnId: string }} args
+   * @returns {{ generationId: number, abortController: AbortController }}
+   */
+  function resumeTurn({ turnId }) {
+    clearWakeWaitTimer();
+    if (state.pending && currentAbortController) {
+      currentAbortController.abort();
+    }
+
+    currentGenerationId += 1;
+    const generationId = currentGenerationId;
+    currentAbortController = new AbortController();
+
+    state = {
+      ...state,
+      pending: true,
+      pendingLabel: 'Ressy está trabajando…',
+      notice: null,
+      progress: {
+        turnId: typeof turnId === 'string' ? turnId : null,
+        stages: [],
+        stage: null,
+        stageLabel: null,
+        elapsedMs: 0,
+      },
+    };
+    notify();
+
+    return {
+      generationId,
+      abortController: currentAbortController,
+    };
+  }
+
+  /**
+   * Updates the async turn progress (S7) while a turn is being polled.
+   * @param {{ turnId: string, stages?: Array<any>, stage?: string | null, stageLabel?: string | null, elapsedMs?: number }} progress
+   */
+  function setTurnProgress(progress) {
+    if (!progress || typeof progress.turnId !== 'string') return;
+    state = {
+      ...state,
+      progress: {
+        turnId: progress.turnId,
+        stages: Array.isArray(progress.stages) ? progress.stages : [],
+        stage: typeof progress.stage === 'string' ? progress.stage : null,
+        stageLabel: typeof progress.stageLabel === 'string' ? progress.stageLabel : null,
+        elapsedMs: typeof progress.elapsedMs === 'number' ? progress.elapsedMs : 0,
+      },
+    };
+    notify();
   }
 
   function resolveTurn({ generationId, response }) {
@@ -319,6 +380,7 @@ export function createChatState(initialState = {}, options = {}) {
       pending: false,
       pendingLabel: 'Ressy está pensando...',
       vocalSeparationPending: false,
+      progress: null,
       stagedAudioId: nextStagedAudioId,
       draft: isProviderNotice ? state.draft : '',
       attachment: hasConsumedAttachment ? null : state.attachment,
@@ -349,6 +411,7 @@ export function createChatState(initialState = {}, options = {}) {
       pending: false,
       pendingLabel: 'Ressy está pensando...',
       vocalSeparationPending: false,
+      progress: null,
       notice,
       // Draft and attachment are strictly preserved
     };
@@ -363,8 +426,14 @@ export function createChatState(initialState = {}, options = {}) {
       currentAbortController = null;
     }
     currentGenerationId += 1;
-    if (state.pending || state.vocalSeparationPending) {
-      state = { ...state, pending: false, pendingLabel: 'Ressy está pensando...', vocalSeparationPending: false };
+    if (state.pending || state.vocalSeparationPending || state.progress) {
+      state = {
+        ...state,
+        pending: false,
+        pendingLabel: 'Ressy está pensando...',
+        vocalSeparationPending: false,
+        progress: null,
+      };
       notify();
     }
   }
@@ -383,6 +452,8 @@ export function createChatState(initialState = {}, options = {}) {
     setRouteContext,
     setPendingLabel,
     beginTurn,
+    resumeTurn,
+    setTurnProgress,
     resolveTurn,
     failTurn,
     cancelTurn,

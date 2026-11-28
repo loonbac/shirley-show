@@ -117,14 +117,26 @@ pub fn audio_turn_tool_names(kind: AudioTurnKind) -> Vec<&'static str> {
 /// unchanged for callers that only know the kind. A turn that starts from the
 /// main screen has no `presentation_id`: it needs the catalogue readers to find
 /// both the song (in *any* repertoire) and the destination the user names, and
-/// it needs the separation tool even when the source is a YouTube link. Once a
-/// destination exists, the established sets are returned untouched.
+/// it needs the separation tool even when the source is a YouTube link.
+///
+/// A turn WITH a `presentation_id` gets the same catalogue readers: the browser
+/// sends `presentation_id` whenever a repertoire was opened or seeded, and the
+/// id is only the DEFAULT destination. If the user names another repertoire —
+/// or a song that lives in another repertoire — the model must still be able to
+/// resolve it by name; without `list_presentations` in the set it cannot, and
+/// ends up telling the user to enter that repertoire in the UI (L4). So on every
+/// audio turn `list_presentations` and `get_presentation` are always offered.
 pub fn audio_turn_tool_names_for_turn(
     kind: AudioTurnKind,
     has_destination: bool,
 ) -> Vec<&'static str> {
     let mut names = audio_turn_tool_names(kind);
     if has_destination {
+        for tool in ["list_presentations", "get_presentation"] {
+            if !names.contains(&tool) {
+                names.push(tool);
+            }
+        }
         return names;
     }
     for tool in [
@@ -204,14 +216,16 @@ pub fn audio_turn_instruction(kind: AudioTurnKind, has_destination: bool) -> Str
     };
 
     if has_destination {
-        instruction
+        format!("{instruction} {DESTINATION_BY_NAME_INSTRUCTION}")
     } else {
         let instruction = if matches!(kind, AudioTurnKind::Youtube) {
             format!("{YOUTUBE_DESTINATION_FIRST_INSTRUCTION} {instruction}")
         } else {
             instruction
         };
-        format!("{instruction} {}", NO_DESTINATION_AUDIO_INSTRUCTION)
+        format!(
+            "{instruction} {NO_DESTINATION_AUDIO_INSTRUCTION} {DESTINATION_BY_NAME_INSTRUCTION}"
+        )
     }
 }
 
@@ -234,3 +248,15 @@ const NO_DESTINATION_AUDIO_INSTRUCTION: &str = "Trabajas desde la pantalla princ
      presentaciones y usa el track_id devuelto; no hace falta abrir primero ese repertorio en \
      la interfaz. El destino puede ser distinto del repertorio de origen. Guarda siempre el \
      resultado en la presentacion de destino con add_track_from_staged.";
+
+/// Regla común a TODOS los turnos de audio, con o sin repertorio activo (L4): el
+/// `presentation_id` que envía el navegador es solo el destino POR DEFECTO. Si
+/// la usuaria nombra otro repertorio —o una canción que vive en otro
+/// repertorio— se resuelve por nombre con `list_presentations`/`get_presentation`
+/// y se usa ese repertorio. El chat separa y guarda desde donde esté la usuaria,
+/// sin pedirle que navegue en la interfaz para cambiar de repertorio.
+const DESTINATION_BY_NAME_INSTRUCTION: &str = "El repertorio activo, si lo hay, es solo el \
+     destino por defecto: si la usuaria nombra otro repertorio, o una cancion que vive en otro \
+     repertorio, resuelvelo por nombre con list_presentations y get_presentation y usalo. El \
+     chat puede separar y guardar desde la pantalla principal sin que la usuaria tenga que \
+     navegar en la interfaz para cambiar de repertorio.";

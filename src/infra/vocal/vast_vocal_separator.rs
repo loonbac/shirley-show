@@ -8,6 +8,7 @@
 //! Nothing here logs `VAST_API_KEY`: the only place it appears is the
 //! `Authorization` header of an outbound request.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -26,6 +27,7 @@ use uuid::Uuid;
 use super::colab_remote_script::generate_remote_script;
 use super::colab_vocal_separator::{REMOTE_OUTPUT_PATH, parse_execution_result};
 use super::colab_vocal_separator_config::{COROS_MODELS, INSTRUMENTAL_MODELS};
+use super::progress::{self, stages};
 use super::vast_vocal_separator_config::{
     FAST_INET_DOWN_MBPS, FAST_OFFER_MIN_COUNT, MIN_INET_DOWN_MBPS,
     VastVocalSeparatorConfig,
@@ -36,6 +38,11 @@ use crate::ports::vocal_separator::{
 };
 
 const REMOTE_INPUT_PATH: &str = "/content/input_audio";
+
+/// Best-effort memory of hosts whose image was already pulled: a machine that
+/// reached ssh-ready once starts in seconds the next time, so its offers are
+/// ranked first. Lives next to the ssh key dir under `<data>/vast/`.
+const FAST_MACHINES_FILE: &str = "fast_machines.json";
 
 /// Same convention as the Colab adapter: no new logging dependency, and no
 /// credential ever appears in a line (the API key is only used in a header
@@ -147,6 +154,13 @@ fn normalized_gpu(name: &str) -> String {
         .to_ascii_lowercase()
 }
 
+fn unix_millis_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 #[derive(Clone, Debug)]
 struct Lease {
     instance_id: String,
@@ -174,12 +188,22 @@ struct Offer {
     cuda_max_good: Option<f64>,
     inet_down: Option<f64>,
     disk_space: Option<f64>,
+    /// Host the offer runs on; used to rank machines that booted fast before.
+    machine_id: Option<Value>,
 }
 
 impl Offer {
     fn id(&self) -> Option<String> {
         match &self.id {
             Value::Number(n) => n.as_u64().map(|n| n.to_string()),
+            Value::String(s) if !s.is_empty() => Some(s.clone()),
+            _ => None,
+        }
+    }
+
+    fn machine_id(&self) -> Option<String> {
+        match self.machine_id.as_ref()? {
+            Value::Number(n) => Some(n.to_string()),
             Value::String(s) if !s.is_empty() => Some(s.clone()),
             _ => None,
         }
@@ -673,12 +697,89 @@ impl VastVocalSeparator {
             .is_some_and(|status| instance_state(&status) == "running")
     }
 
+    /// Reads the persisted fast-machine memory: `machine_id -> (last launch
+    /// unix ms, launch duration ms)`. Missing/corrupt file just means no
+    /// ranking preference.
+    async fn load_fast_machines(&self) -> HashMap<String, (u64, u64)> {
+        self.read_fast_machines_map()
+            .await
+            .into_iter()
+            .filter_map(|(machine, entry)| {
+                let last = entry.get("last_launch_ms")?.as_u64()?;
+                let took = entry.get("launch_ms").and_then(Value::as_u64).unwrap_or(0);
+                Some((machine, (last, took)))
+            })
+            .collect()
+    }
+
+    fn fast_machines_path(&self) -> PathBuf {
+        self.config.data_dir.join("vast").join(FAST_MACHINES_FILE)
+    }
+
+    /// Persists a machine that reached ssh-ready, with when it happened and
+    /// how long the launch took. Best effort: a failure only means the next
+    /// request does not prefer this host.
+    async fn remember_fast_machine(&self, machine_id: &str, launch_ms: u64) {
+        let path = self.fast_machines_path();
+        let mut map = self.read_fast_machines_map().await;
+        map.insert(
+            machine_id.to_string(),
+            json!({
+                "last_launch_ms": unix_millis_now(),
+                "launch_ms": launch_ms,
+            }),
+        );
+        if let Some(parent) = path.parent() {
+            let _ = tokio::fs::create_dir_all(parent).await;
+        }
+        match serde_json::to_string_pretty(&Value::Object(map)) {
+            Ok(text) => {
+                if let Err(error) = tokio::fs::write(&path, text).await {
+                    vast_warn!("could not persist fast machines file: {error}");
+                } else {
+                    vast_info!("remembered fast machine {machine_id} (launch {launch_ms}ms)");
+                }
+            }
+            Err(_) => vast_warn!("could not serialize fast machines file"),
+        }
+    }
+
+    async fn read_fast_machines_map(&self) -> serde_json::Map<String, Value> {
+        let Ok(text) = tokio::fs::read_to_string(self.fast_machines_path()).await else {
+            return serde_json::Map::new();
+        };
+        match serde_json::from_str::<Value>(&text) {
+            Ok(Value::Object(map)) => map,
+            _ => serde_json::Map::new(),
+        }
+    }
+
+    /// Offers on remembered fast machines come first, cheapest first inside
+    /// each group. `offers` arrives sorted by price, and `sort_by` is stable,
+    /// so the price order is preserved within the groups.
+    fn rank_offers(&self, mut offers: Vec<Offer>, fast: &HashMap<String, (u64, u64)>) -> Vec<Offer> {
+        offers.sort_by(|a, b| {
+            let a_fast = a.machine_id().is_some_and(|m| fast.contains_key(&m));
+            let b_fast = b.machine_id().is_some_and(|m| fast.contains_key(&m));
+            b_fast
+                .cmp(&a_fast)
+                .then_with(|| {
+                    a.dph_total
+                        .unwrap_or(f64::MAX)
+                        .total_cmp(&b.dph_total.unwrap_or(f64::MAX))
+                })
+        });
+        offers
+    }
+
     async fn rent_offer(
         &self,
         offer: &Offer,
         deadline: Instant,
+        cancelled: &AtomicBool,
         private_key: &Path,
     ) -> Result<Lease, VocalSeparationError> {
+        let rent_started = Instant::now();
         let id = offer
             .id()
             .ok_or(VocalSeparationError::ColabUnavailable)?;
@@ -718,8 +819,10 @@ impl VastVocalSeparator {
 
         let mut previous_state = String::new();
         loop {
-            if Instant::now() >= deadline {
-                vast_warn!("instance {instance_id} launch deadline expired");
+            if cancelled.load(Ordering::SeqCst) || Instant::now() >= deadline {
+                if Instant::now() >= deadline {
+                    vast_warn!("instance {instance_id} launch deadline expired");
+                }
                 break;
             }
             if let Some(status) = self.instance_status(&instance_id).await {
@@ -742,12 +845,28 @@ impl VastVocalSeparator {
                         if self
                             .wait_for_ssh(&instance_id, &candidate, private_key, deadline)
                             .await
-                            .is_err()
+                            .is_ok()
                         {
-                            break; // destroy below and try the next offer
+                            vast_info!("instance {instance_id} ssh ready at {host}:{port}");
+                            // This host booted the image once already: prefer
+                            // it next time (best effort, local file only).
+                            let machine = offer.machine_id().or_else(|| {
+                                status.get("machine_id").and_then(|value| match value {
+                                    Value::Number(n) => Some(n.to_string()),
+                                    Value::String(s) if !s.is_empty() => Some(s.clone()),
+                                    _ => None,
+                                })
+                            });
+                            if let Some(machine) = machine {
+                                self.remember_fast_machine(
+                                    &machine,
+                                    rent_started.elapsed().as_millis() as u64,
+                                )
+                                .await;
+                            }
+                            return Ok(candidate);
                         }
-                        vast_info!("instance {instance_id} ssh ready at {host}:{port}");
-                        return Ok(candidate);
+                        break; // destroy below and try the next offer
                     }
                     vast_warn!("instance {instance_id} running without ssh details");
                 }
@@ -762,14 +881,21 @@ impl VastVocalSeparator {
         Err(VocalSeparationError::ColabUnavailable)
     }
 
+    /// Rents offers one at a time until one reaches ssh-ready. Exactly one
+    /// instance is ever live: the caller holds the single GPU permit for the
+    /// whole launch, so concurrent requests queue behind it and then reuse
+    /// the warm lease instead of renting a second machine. Offers on machines
+    /// remembered in `fast_machines.json` are ranked first.
     async fn acquire_instance(
         &self,
         deadline: Instant,
-        cancelled: &AtomicBool,
+        cancelled: &Arc<AtomicBool>,
         private_key: &Path,
         skip_offer_id: Option<&str>,
     ) -> Result<Lease, VocalSeparationError> {
-        for offer in self.offers().await? {
+        let offers = self.offers().await?;
+        let fast = self.load_fast_machines().await;
+        for offer in self.rank_offers(offers, &fast) {
             if offer.id().as_deref() == skip_offer_id {
                 continue; // this offer already failed in this request
             }
@@ -781,7 +907,10 @@ impl VastVocalSeparator {
                     .config
                     .launch_timeout
                     .min(deadline.saturating_duration_since(Instant::now()));
-            match self.rent_offer(&offer, rent_deadline, private_key).await {
+            match self
+                .rent_offer(&offer, rent_deadline, cancelled, private_key)
+                .await
+            {
                 Ok(lease) => return Ok(lease),
                 Err(_) => {
                     vast_warn!("offer {} could not be rented; trying next", offer.id().unwrap_or_default());
@@ -1209,6 +1338,7 @@ impl VastVocalSeparator {
             VocalSeparationError::SeparationFailed
         })?;
         let upload_started = Instant::now();
+        progress::report(stages::UPLOADING.0, stages::UPLOADING.1);
         self.scp(
             lease,
             private_key,
@@ -1246,6 +1376,7 @@ impl VastVocalSeparator {
         // A login shell is required: Vast replaces the image entrypoint, and the
         // worker image exports its venv PATH from /etc/profile.d/venv.sh.
         let script_started = Instant::now();
+        progress::report(stages::SEPARATING.0, stages::SEPARATING.1);
         let output = self
             .ssh_command(
                 lease,
@@ -1279,6 +1410,7 @@ impl VastVocalSeparator {
             VocalSeparationError::InvalidSeparatorOutput
         })?;
         let download_started = Instant::now();
+        progress::report(stages::DOWNLOADING.0, stages::DOWNLOADING.1);
         self.scp(
             lease,
             private_key,
@@ -1295,6 +1427,7 @@ impl VastVocalSeparator {
 
         // 3. Same verification as Colab: SHA-256 and ffprobe duration against
         //    the single JSON line printed by the shared script.
+        progress::report(stages::VERIFYING.0, stages::VERIFYING.1);
         let local_hash = match self.sha256(&request.output_path, left()).await {
             Ok(hash) => hash,
             Err(error) => {
@@ -1438,9 +1571,36 @@ impl VastVocalSeparator {
         if !request.source_path.is_file() {
             return Err(VocalSeparationError::InvalidAudioDuration);
         }
-        let permit = match self.config.gpu.clone().try_acquire_owned() {
-            Ok(permit) => permit,
-            Err(_) => return Err(VocalSeparationError::GpuBusy),
+        // One GPU, one machine, a queue of jobs: the single shared permit is
+        // held for the whole launch+job, so a concurrent request waits here
+        // for the same instance instead of renting a second one. Each queued
+        // job keeps its own deadline; if it expires while waiting, the
+        // existing GpuBusy error is returned unchanged.
+        let deadline = Instant::now() + request.timeout;
+        let permit = loop {
+            match self.config.gpu.clone().try_acquire_owned() {
+                Ok(permit) => break permit,
+                Err(_) => {
+                    if cancelled.load(Ordering::SeqCst) {
+                        return Err(VocalSeparationError::GpuBusy);
+                    }
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        return Err(VocalSeparationError::GpuBusy);
+                    }
+                    progress::report(stages::QUEUED.0, stages::QUEUED.1);
+                    vast_info!("GPU busy; queued with {}s of its own deadline left", remaining.as_secs());
+                    match tokio::time::timeout(
+                        remaining,
+                        self.config.gpu.clone().acquire_owned(),
+                    )
+                    .await
+                    {
+                        Ok(Ok(permit)) => break permit,
+                        _ => return Err(VocalSeparationError::GpuBusy),
+                    }
+                }
+            }
         };
         let preflight = self
             .run_ffprobe_duration(
@@ -1452,37 +1612,46 @@ impl VastVocalSeparator {
             return Err(VocalSeparationError::DurationExceeded);
         }
 
-        let deadline = Instant::now() + request.timeout;
         vast_info!("separation started: timeout={}s", request.timeout.as_secs());
         let (private_key, _) = self.ensure_ssh_key().await?;
         // S3/S4: a GPU already rented for this app is reused instead of
         // paying a cold start for the next separation.
+        let mut fresh_rent = false;
         let mut lease = if self.warm_instance_available().await {
             match self.lease.lock().await.clone() {
                 Some(lease) => {
                     vast_info!("using already rented instance {}", lease.instance_id);
                     lease
                 }
-                None => self
-                    .acquire_instance(deadline, &cancelled, &private_key, None)
-                    .await?,
+                None => {
+                    progress::report(stages::GPU_STARTING.0, stages::GPU_STARTING.1);
+                    fresh_rent = true;
+                    self.acquire_instance(deadline, &cancelled, &private_key, None)
+                        .await?
+                }
             }
         } else {
+            progress::report(stages::GPU_STARTING.0, stages::GPU_STARTING.1);
+            fresh_rent = true;
             self.acquire_instance(deadline, &cancelled, &private_key, None)
                 .await?
         };
 
-        // A rental that lands after the deadline or after the caller went away
-        // has no consumer; destroy it here instead of caching a billing leak.
+        // A fresh rental that lands after the deadline or after the caller
+        // went away has no consumer; destroy it here instead of caching a
+        // billing leak. A warm lease reused from the queue is left to the
+        // retention timer, which releases it after the LAST job.
         if cancelled.load(Ordering::SeqCst) || Instant::now() >= deadline {
-            vast_warn!(
-                "instance {} has no consumer (cancelled={} deadline_passed={}); destroying",
-                lease.instance_id,
-                cancelled.load(Ordering::SeqCst),
-                Instant::now() >= deadline
-            );
-            let _ = self.destroy_instance(&lease.instance_id).await;
-            self.forget_instance(&lease.instance_id).await;
+            if fresh_rent {
+                vast_warn!(
+                    "instance {} has no consumer (cancelled={} deadline_passed={}); destroying",
+                    lease.instance_id,
+                    cancelled.load(Ordering::SeqCst),
+                    Instant::now() >= deadline
+                );
+                let _ = self.destroy_instance(&lease.instance_id).await;
+                self.forget_instance(&lease.instance_id).await;
+            }
             drop(permit);
             return Err(VocalSeparationError::SeparationTimeout);
         }
@@ -1554,6 +1723,7 @@ impl VastVocalSeparator {
                     let failed_offer_id = lease.offer_id.clone();
                     let _ = self.destroy_instance(&failed_id).await;
                     self.forget_instance(&failed_id).await;
+                    progress::report(stages::GPU_STARTING.0, stages::GPU_STARTING.1);
                     match self
                         .acquire_instance(
                             deadline,
@@ -1661,9 +1831,16 @@ impl VocalSeparator for VastVocalSeparator {
             let cancelled = Arc::new(AtomicBool::new(false));
             let cancel_guard = CancelOnDrop(cancelled.clone());
             let (sender, receiver) = tokio::sync::oneshot::channel();
+            // The task-local progress sink does not propagate into spawned
+            // tasks, so capture it here and re-enter it inside the detached
+            // task: every stage the rental/pipeline reports reaches the sink.
+            let progress_scope = progress::current();
             let task = tokio::spawn(async move {
-                let result = this.separate_inner(request, cancelled).await;
-                let _ = sender.send(result);
+                progress::run_in_scope(progress_scope, async move {
+                    let result = this.separate_inner(request, cancelled).await;
+                    let _ = sender.send(result);
+                })
+                .await
             });
             let result = match receiver.await {
                 Ok(result) => result,
