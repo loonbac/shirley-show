@@ -225,6 +225,36 @@ body.door-mode-active .agent-chat-floating-trigger {
   border-width: 0;
 }
 
+/* In-progress indicator on the bubble while an async turn runs and the panel is closed */
+.agent-chat-floating-busy {
+  display: none;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  border: 2px solid var(--color-primary, #b8860b);
+  box-sizing: border-box;
+}
+
+.agent-chat-floating-trigger.is-busy:not(.is-open) .agent-chat-floating-busy {
+  display: block;
+  animation: ressy-busy-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ressy-busy-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.7);
+    opacity: 0.65;
+  }
+}
+
 @keyframes ressy-float-pulse {
   0% {
     box-shadow: 0 6px 20px rgba(184, 134, 11, 0.4), 0 0 0 0 rgba(184, 134, 11, 0.45);
@@ -269,6 +299,9 @@ body.door-mode-active .agent-chat-floating-trigger {
   .agent-chat-floating-badge {
     animation: none !important;
     transition: none !important;
+  }
+  .agent-chat-floating-trigger.is-busy:not(.is-open) .agent-chat-floating-busy {
+    animation: none !important;
   }
 }
 

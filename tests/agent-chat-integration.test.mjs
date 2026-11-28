@@ -34,6 +34,17 @@ const { sendAgentChatMessage } = await import(pathToFileURL(agentChatApiModulePa
 
 console.log('Running Agent Chat Route and Composition Integration Tests...');
 
+// Older servers without the async turns endpoint answer 404 on POST
+// /api/agent/chat/turns; the controller then falls back to the sync
+// /api/agent/chat. These mocks emulate that legacy server (PRESERVE evidence).
+const isAsyncTurnsUrl = (url) => String(url).includes('/api/agent/chat/turns');
+const turnsNotFound = () => ({
+  ok: false,
+  status: 404,
+  headers: { get: () => 'application/json' },
+  json: async () => ({ error: { code: 'not_found', message: 'Not found' } }),
+});
+
 // 1. Catalog route publishing and reactive refresh subscription
 // (single chat entry by design: floating bubble + home hero, NO topbar trigger)
 {
@@ -177,6 +188,7 @@ console.log('Running Agent Chat Route and Composition Integration Tests...');
 
   let attemptedPayload = null;
   globalThis.fetch = async (url, opts) => {
+    if (isAsyncTurnsUrl(url)) return turnsNotFound();
     attemptedPayload = JSON.parse(opts.body);
     throw new Error('Failed to fetch'); // Network error simulation
   };
@@ -252,7 +264,8 @@ console.log('Running Agent Chat Route and Composition Integration Tests...');
   const state = createChatState({ stagedAudioId: 'staged-old-cap-to-invalidate' });
   let interceptedPayload = null;
 
-  globalThis.fetch = async (_url, opts) => {
+  globalThis.fetch = async (url, opts) => {
+    if (isAsyncTurnsUrl(url)) return turnsNotFound();
     interceptedPayload = JSON.parse(opts.body);
     return {
       ok: true,
@@ -286,8 +299,9 @@ console.log('Running Agent Chat Route and Composition Integration Tests...');
   {
     const state = createChatState();
     let resolveFetch;
-    globalThis.fetch = () =>
-      new Promise((res) => {
+    globalThis.fetch = (url) => {
+      if (isAsyncTurnsUrl(url)) return Promise.resolve(turnsNotFound());
+      return new Promise((res) => {
         resolveFetch = () =>
           res({
             ok: true,
@@ -296,6 +310,7 @@ console.log('Running Agent Chat Route and Composition Integration Tests...');
             json: async () => ({ message: 'ok', actions_taken: [] }),
           });
       });
+    };
 
     const ctrl = createAgentChatController({ chatState: state });
     const pendingPromise = ctrl.sendAndOpen('Lista mis presentaciones');
@@ -324,8 +339,9 @@ console.log('Running Agent Chat Route and Composition Integration Tests...');
   {
     const state = createChatState();
     let resolveFetch;
-    globalThis.fetch = () =>
-      new Promise((res) => {
+    globalThis.fetch = (url) => {
+      if (isAsyncTurnsUrl(url)) return Promise.resolve(turnsNotFound());
+      return new Promise((res) => {
         resolveFetch = () =>
           res({
             ok: true,
@@ -334,6 +350,7 @@ console.log('Running Agent Chat Route and Composition Integration Tests...');
             json: async () => ({ message: 'ok', actions_taken: [] }),
           });
       });
+    };
 
     const ctrl = createAgentChatController({ chatState: state });
     const pendingPromise = ctrl.sendAndOpen(
@@ -367,6 +384,7 @@ console.log('Running Agent Chat Route and Composition Integration Tests...');
   const state = createChatState();
   let resolveFetch;
   globalThis.fetch = (url) => {
+    if (isAsyncTurnsUrl(url)) return Promise.resolve(turnsNotFound());
     if (typeof url === 'string' && url.includes('/api/agent/gpu-status')) {
       return Promise.resolve({
         ok: true,

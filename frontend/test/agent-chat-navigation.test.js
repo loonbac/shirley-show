@@ -31,6 +31,14 @@ function deferred() {
   return { promise, resolve: resolveFn };
 }
 
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+async function waitForCalls(calls, count) {
+  for (let i = 0; i < 100 && calls.length < count; i++) {
+    await tick();
+  }
+}
+
 function recordingSender(responses) {
   const calls = [];
   const send = async (options) => {
@@ -83,6 +91,8 @@ test('S4: una separación en vuelo sobrevive a cambios de ruta sin abortar ni pe
     assert.equal(chatState.get().activeContext.id, 'pres-elegido');
 
     const inFlight = controller.sendAndOpen('Separa otra pista y guárdala ahí');
+    // The controller first probes the async turns endpoint; wait until the sync sender is invoked
+    await waitForCalls(sender.calls, 2);
     const sentSignal = sender.calls[1].signal;
 
     // Navegación real: detalle → catálogo → evento, con la petición todavía abierta.
@@ -268,6 +278,8 @@ test('PRESERVE: Stage Mode esconde el bubble pero no cancela la petición en cur
 
   try {
     const inFlight = controller.sendAndOpen('Separa los coros');
+    // The controller first probes the async turns endpoint; wait until the sync sender is invoked
+    await waitForCalls(sender.calls, 1);
     stageModeSignal.set(true);
 
     assert.ok(controller.floatingTriggerEl.getAttribute('class').includes('is-hidden'));
