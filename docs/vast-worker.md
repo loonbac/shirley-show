@@ -125,7 +125,7 @@ script:  -i KEY -p PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/n
 
 Vast reports `actual_status=running` before the container's sshd is reachable,
 so `running` is **not** treated as readiness. Until this offer's launch
-deadline (also clipped to the caller's deadline), the adapter runs
+deadline (clipped to the caller's deadline), the adapter runs
 `ssh ... true` with `BatchMode=yes`, `StrictHostKeyChecking=no` and a 5 s
 `ConnectTimeout` every 3 s. `ssh ready at HOST:PORT` is logged only after one
 of those probes exits 0; failed probes are logged at a bounded rate
@@ -137,6 +137,47 @@ script ssh retry **once** after ~3 s when exit 255 comes with `Connection
 refused`, `Connection closed` or `Connection reset`; other failures are not
 retried. The launch timeout bounds renting only -- once a GPU is ready, the
 transfers own the caller's full deadline.
+
+### One machine, a queue of jobs (2026-11-28 production evidence)
+
+On 2026-11-28 a turn rented four RTX 3090 offers one at a time (Bulgaria,
+Alberta, Czechia, UK); each stayed `loading` until the old 150 s launch deadline
+expired and was destroyed, and the turn hit its 600 s limit with no result.
+Image pull time varies by host (76 s cold, 5 s when cached on 2026-11-27), so:
+
+- **Exactly one Vast instance is ever live.** The single shared GPU permit
+  (one permit, shared with the Colab adapter) is held for the whole
+  launch+job, so a concurrent separation request **queues** instead of renting
+  a second machine: it waits for the same instance, reporting the `queued`
+  stage ("En cola, esperando la GPU"), and each queued job keeps its own
+  request deadline (if it expires while waiting, the existing `gpu_busy`
+  error is returned unchanged). Once the instance is ready, jobs run one
+  after another on it; the warm lease is released 10 minutes after the
+  **last** job, not after each one.
+- The default launch timeout is now **300 s** (`SHIRLEY_VAST_LAUNCH_TIMEOUT_SECS`
+  still overrides it), still clipped to the caller's request deadline: an
+  instance is never destroyed merely for passing 150 s while the request still
+  has time. A rental that lands after the deadline or after cancellation is
+  destroyed immediately.
+- A machine that reached ssh-ready is remembered in
+  `<data>/vast/fast_machines.json` (`machine_id -> {last_launch_ms, launch_ms}`,
+  best effort) and its offers are ranked first next time, since a cached image
+  boots in seconds. The file lives next to the ssh key dir and is only a local
+  ranking hint.
+
+### Progress stages (S7)
+
+The adapters report their stages through the task-local progress sink
+(`src/infra/vocal/progress.rs`, `SEPARATION_PROGRESS`): the fallback composition
+reports `gpu_search` ("Buscando GPU") before the Colab/Vast selection, and the
+Vast adapter reports `queued` ("En cola, esperando la GPU") while a job waits
+for the single GPU, `gpu_starting` ("Arrancando la máquina") before each
+rental, then `uploading`, `separating`, `downloading` and `verifying` around
+the pipeline steps (the Colab adapter reports the four pipeline stages too).
+`report()` is a no-op outside a scope, and because tokio task-locals do not
+propagate into spawned tasks, the detached rental task re-enters the captured
+scope explicitly. The chat backend scopes the sink around an async turn and
+also reports `thinking`, `youtube` and `saving` itself.
 
 A failed pipeline step also gets **one** retry when the caller's deadline still
 has at least `SHIRLEY_VAST_MIN_RETRY_REMAINING_SECS` left (150 s by default).

@@ -22,9 +22,12 @@ pub const DEFAULT_VAST_FALLBACK_AFTER_SECS: u64 = 60;
 pub const VAST_INSTANCE_LABEL: &str = "shirley-show";
 pub const DEFAULT_HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 /// A rental that is still `loading` after this deadline is destroyed and the
-/// next offer is tried: on the live hosts the image took >4.5 min to appear
-/// once, which is longer than the whole chat turn.
-pub const DEFAULT_LAUNCH_TIMEOUT: Duration = Duration::from_secs(150);
+/// next offer is tried. Image pull time varies by host (5 s cached, 76 s cold,
+/// but >150 s on unlucky ones), so the default leaves room inside a normal
+/// chat turn; the effective deadline is always clipped to the caller's
+/// request deadline, so an instance is never destroyed merely for passing
+/// 150 s while the request still has time.
+pub const DEFAULT_LAUNCH_TIMEOUT: Duration = Duration::from_secs(300);
 /// Preferred download speed. Popular cached base layers reach a Vast host much
 /// faster, so slow hosts are only used when there are fewer than five fast
 /// acceptable offers.

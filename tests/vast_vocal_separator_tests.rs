@@ -20,6 +20,7 @@ use tokio::sync::Semaphore;
 
 use shirley_show::domain::vocal_separation_mode::VocalSeparationMode;
 use shirley_show::infra::vocal::fallback_vocal_separator::FallbackVocalSeparator;
+use shirley_show::infra::vocal::progress::{SEPARATION_PROGRESS, SeparationProgress};
 use shirley_show::infra::vocal::vast_vocal_separator::VastVocalSeparator;
 use shirley_show::infra::vocal::vast_vocal_separator_config::{
     DEFAULT_LAUNCH_TIMEOUT, DEFAULT_MIN_RETRY_REMAINING, DEFAULT_SSH_PROBE_CONNECT_TIMEOUT,
@@ -80,6 +81,9 @@ struct Inner {
     v1_list_shape: V1ListShape,
     /// Simulates a host that never leaves `loading` before the launch deadline.
     stall_first_instance: bool,
+    /// Simulates every host staying in `loading` (used by the parallel-race
+    /// cancellation test).
+    stall_all_instances: bool,
     /// Each successful rent gets its own contract id, as on the real API.
     next_instance_id: u64,
     calls: Calls,
@@ -98,6 +102,7 @@ impl FakeState {
                 unwrapped: false,
                 v1_list_shape: V1ListShape::Wrapped,
                 stall_first_instance: false,
+                stall_all_instances: false,
                 next_instance_id: 7001,
                 calls: Calls::default(),
             })),
@@ -189,7 +194,7 @@ async fn get_instance(AxumPath(id): AxumPath<String>, State(state): State<FakeSt
     if dead {
         inner.die_on_next_health = false;
     }
-    let stalled = inner.stall_first_instance && id == "7001";
+    let stalled = inner.stall_all_instances || (inner.stall_first_instance && id == "7001");
     let state = if dead {
         "exited"
     } else if stalled {
@@ -897,7 +902,9 @@ fn vast_config_env_defaults_and_key_is_never_in_debug_output() {
     assert_eq!(cfg.transient_retry_delay, DEFAULT_TRANSIENT_RETRY_DELAY);
     assert_eq!(cfg.min_retry_remaining, DEFAULT_MIN_RETRY_REMAINING);
     assert_eq!(DEFAULT_MIN_RETRY_REMAINING, Duration::from_secs(150));
-    assert_eq!(DEFAULT_LAUNCH_TIMEOUT, Duration::from_secs(150));
+    // S6/L4: a loading instance is not killed at 150 s while the request
+    // deadline still has room; the default launch timeout is 300 s.
+    assert_eq!(DEFAULT_LAUNCH_TIMEOUT, Duration::from_secs(300));
     assert_eq!(DEFAULT_SSH_PROBE_INTERVAL, Duration::from_secs(3));
     assert_eq!(DEFAULT_SSH_PROBE_CONNECT_TIMEOUT, Duration::from_secs(5));
     assert_eq!(DEFAULT_TRANSIENT_RETRY_DELAY, Duration::from_secs(3));
@@ -1779,4 +1786,220 @@ fn retry_logs_include_the_failure_reason() {
         !stderr.contains("TEST PRIVATE KEY"),
         "no key material may be logged: {stderr}"
     );
+}
+
+/// Records every (stage, label) pair reported through the task-local sink.
+#[derive(Clone)]
+struct RecordingProgress {
+    events: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+impl RecordingProgress {
+    fn new() -> (Arc<Mutex<Vec<(String, String)>>>, Self) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        (
+            events.clone(),
+            Self {
+                events: events.clone(),
+            },
+        )
+    }
+}
+
+impl SeparationProgress for RecordingProgress {
+    fn stage(&self, stage: &str, label: &str) {
+        self.events
+            .lock()
+            .unwrap()
+            .push((stage.to_string(), label.to_string()));
+    }
+}
+
+/// Owner rule 2026-11-28: exactly ONE Vast instance at any time. Two
+/// concurrent separations queue on the single GPU permit: the second waits
+/// for the same instance (no second rent), reports `queued`, and both jobs
+/// then run one after another on it.
+#[tokio::test]
+async fn concurrent_separations_queue_on_one_instance_and_the_waiter_reports_queued() {
+    let fixture = Fixture::new(vec![offer(401, 0.20, "RTX 3090", "PL")]).await;
+    let (events, recorder) = RecordingProgress::new();
+    // One shared separator (as in production, where it is a single Arc):
+    // clones share the lease, so the queued job can reuse the warm instance.
+    let sep_a = fixture.separator();
+    let sep_b = sep_a.clone();
+    let req_a = fixture.request(Duration::from_secs(30));
+    let req_b = fixture.request(Duration::from_secs(30));
+
+    let (res_a, res_b) = SEPARATION_PROGRESS
+        .scope(
+            Arc::new(recorder) as Arc<dyn SeparationProgress>,
+            async move {
+                // join! polls both separate() futures inside the scope, so
+                // their detached tasks capture the progress sink.
+                tokio::join!(sep_a.separate(req_a), sep_b.separate(req_b))
+            },
+        )
+        .await;
+    res_a.expect("first queued separation succeeds");
+    res_b.expect("second queued separation succeeds on the same instance");
+
+    let calls = fixture.calls();
+    assert_eq!(
+        calls.rents.len(),
+        1,
+        "concurrent requests must share the single rented instance: {:?}",
+        calls.events
+    );
+    assert!(
+        calls.deletes.is_empty(),
+        "the warm instance stays for the queued job: {:?}",
+        calls.events
+    );
+    let events = events.lock().unwrap().clone();
+    assert!(
+        events
+            .iter()
+            .any(|(s, l)| s == "queued" && l == "En cola, esperando la GPU"),
+        "the waiting job must report the queued stage: {events:?}"
+    );
+    // Both jobs ran their pipelines on the one instance.
+    assert_eq!(
+        events
+            .iter()
+            .filter(|(s, _)| s == "separating")
+            .count(),
+        2,
+        "both jobs separate, one after another: {events:?}"
+    );
+}
+
+/// Owner rule 2026-11-28: when the launch fails, the queued jobs fail/retry
+/// without a second CONCURRENT rent — at most one instance is ever live.
+#[tokio::test]
+async fn launch_failure_fails_both_queued_jobs_without_a_second_concurrent_rent() {
+    let mut fixture = Fixture::new(vec![
+        offer(402, 0.20, "RTX 3090", "PL"),
+        offer(403, 0.22, "L4", "US"),
+    ])
+    .await;
+    fixture.config.launch_timeout = Duration::from_millis(150);
+    fixture.state.inner.lock().unwrap().stall_all_instances = true;
+    let sep_a = fixture.separator();
+    let sep_b = sep_a.clone();
+    let req_a = fixture.request(Duration::from_millis(700));
+    let req_b = fixture.request(Duration::from_millis(700));
+
+    let (res_a, res_b) = tokio::join!(
+        tokio::spawn(async move { sep_a.separate(req_a).await }),
+        tokio::spawn(async move { sep_b.separate(req_b).await }),
+    );
+    assert!(res_a.unwrap().is_err(), "the stalled launch must fail job A");
+    assert!(res_b.unwrap().is_err(), "the queued job must fail too");
+
+    let calls = fixture.calls();
+    assert!(!calls.rents.is_empty(), "the first job did rent");
+    let mut live = 0usize;
+    for event in &calls.events {
+        if let Some(id) = event.strip_prefix("rent:") {
+            live += 1;
+            assert_eq!(
+                live, 1,
+                "never two instances at once (no concurrent rent): {event} in {:?}",
+                calls.events
+            );
+            let _ = id;
+        } else if event.starts_with("delete:") {
+            live = live.saturating_sub(1);
+        }
+    }
+    assert_eq!(live, 0, "every rented instance was destroyed: {:?}", calls.events);
+}
+
+/// S6: a machine that reached ssh-ready before is remembered, and its offers
+/// are ranked first even when they are not the cheapest.
+#[tokio::test]
+async fn remembered_fast_machine_offer_is_ranked_first() {
+    let mut expensive_fast = offer(302, 0.30, "RTX 3090", "US");
+    expensive_fast["machine_id"] = json!(9002);
+    let cheap_slow = offer(301, 0.10, "RTX 3090", "PL");
+    let fixture = Fixture::new(vec![cheap_slow, expensive_fast]).await;
+    let fast_file = fixture.config.data_dir.join("vast").join("fast_machines.json");
+    std::fs::create_dir_all(fast_file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &fast_file,
+        json!({"9002": {"last_launch_ms": 1_700_000_000_000u64, "launch_ms": 5000u64}}).to_string(),
+    )
+    .unwrap();
+    fixture
+        .separator()
+        .separate(fixture.request(Duration::from_secs(30)))
+        .await
+        .expect("the remembered machine separates");
+    assert_eq!(
+        fixture.calls().rents[0].0, "302",
+        "the offer on the remembered fast machine must be rented first"
+    );
+}
+
+/// S6: a machine that reaches ssh-ready is persisted with its last launch ms
+/// so the next request can prefer it.
+#[tokio::test]
+async fn ssh_ready_machine_is_persisted_in_fast_machines_file() {
+    let mut o = offer(303, 0.20, "RTX 3090", "PL");
+    o["machine_id"] = json!(9100);
+    let fixture = Fixture::new(vec![o]).await;
+    fixture
+        .separator()
+        .separate(fixture.request(Duration::from_secs(30)))
+        .await
+        .expect("separation succeeds");
+    let fast_file = fixture.config.data_dir.join("vast").join("fast_machines.json");
+    let text = std::fs::read_to_string(&fast_file).expect("fast machines file written");
+    let parsed: Value = serde_json::from_str(&text).unwrap();
+    let entry = &parsed["9100"];
+    assert!(
+        entry["last_launch_ms"].as_u64().is_some_and(|ms| ms > 0),
+        "last launch ms persisted: {text}"
+    );
+    assert!(
+        entry["launch_ms"].as_u64().is_some(),
+        "launch duration ms persisted: {text}"
+    );
+}
+
+/// S7: the Vast adapter reports its stages, in order, through the task-local
+/// progress sink (the detached rental/pipeline tasks inherit the scope).
+#[tokio::test]
+async fn progress_stages_are_reported_in_order_through_the_task_local_scope() {
+    let fixture = Fixture::new(vec![offer(304, 0.20, "RTX 3090", "PL")]).await;
+    let (events, recorder) = RecordingProgress::new();
+    let separator = fixture.separator();
+    let request = fixture.request(Duration::from_secs(30));
+    let result = SEPARATION_PROGRESS
+        .scope(
+            Arc::new(recorder) as Arc<dyn SeparationProgress>,
+            async move { separator.separate(request).await },
+        )
+        .await
+        .expect("separation succeeds inside the progress scope");
+    assert_eq!(result.duration_secs, 12);
+    let events = events.lock().unwrap().clone();
+    assert_eq!(
+        events,
+        vec![
+            ("gpu_starting".to_string(), "Arrancando la máquina".to_string()),
+            ("uploading".to_string(), "Subiendo el audio".to_string()),
+            ("separating".to_string(), "Separando las voces".to_string()),
+            ("downloading".to_string(), "Descargando el resultado".to_string()),
+            ("verifying".to_string(), "Verificando el audio".to_string()),
+        ],
+        "stages must be reported in pipeline order with the contract labels: {events:?}"
+    );
+}
+
+/// S7: outside a scope `report` is a no-op (every other test in this binary
+/// exercises that implicitly); here it is asserted directly.
+#[tokio::test]
+async fn progress_report_is_a_noop_without_a_scope() {
+    shirley_show::infra::vocal::progress::report("uploading", "Subiendo el audio");
 }
