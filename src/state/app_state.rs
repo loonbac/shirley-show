@@ -25,6 +25,7 @@ use crate::state::ticketing_services::TicketingServices;
 use crate::use_cases::add_lyrics::AddLyrics;
 use crate::use_cases::add_note::AddNote;
 use crate::use_cases::agent_chat::{AgentChat, AgentLimits};
+use crate::use_cases::agent_turns::AgentTurnRegistry;
 use crate::use_cases::create_presentation::CreatePresentation;
 use crate::use_cases::delete_item::DeleteItem;
 use crate::use_cases::delete_presentation::DeletePresentation;
@@ -79,6 +80,8 @@ pub struct AppState {
     pub separate_vocals: Arc<SeparateVocals<SqliteShowItemRepository>>,
     pub agent_runtime: AgentRuntime,
     pub agent_chat: Arc<AgentChat>,
+    /// In-memory registry of async chat turns (`POST /api/agent/chat/turns`).
+    pub agent_turns: Arc<AgentTurnRegistry>,
     pub ticketing: TicketingServices,
     pub destructive_registry: Arc<PendingDestructiveRegistry>,
 }
@@ -300,6 +303,7 @@ impl AppState {
             separate_vocals,
             agent_runtime,
             agent_chat,
+            agent_turns: Arc::new(AgentTurnRegistry::new()),
             ticketing,
         }
     }

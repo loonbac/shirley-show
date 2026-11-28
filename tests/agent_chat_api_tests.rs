@@ -2232,8 +2232,11 @@ async fn test_chat_api_presentation_id_keeps_the_existing_audio_tool_routing() {
             "add_track_from_staged".to_string(),
             "download_youtube_track".to_string(),
             "get_presentation".to_string(),
+            "list_presentations".to_string(),
         ],
-        "an explicit presentation_id must keep today's narrow YouTube routing"
+        "an explicit presentation_id keeps today's narrow YouTube routing, but the \
+         catalogue readers must stay offered so another repertoire can still be \
+         resolved by name (L4)"
     );
     assert!(provider.snapshots()[0].1.contains(&pres.id));
 }
@@ -2339,4 +2342,277 @@ async fn test_chat_api_global_agent_saves_youtube_audio_into_named_destination()
     );
     let items = state.item_repo.list_by_presentation(&destination.id).unwrap();
     assert_eq!(items.len(), 1);
+}
+
+/// L4: the prompt of an audio turn must never instruct the user to open/enter a
+/// repertoire in the UI, and must state that the active repertoire (if any) is
+/// only the default destination, resolved by name when the user names another.
+fn assert_no_open_repertoire_instruction(prompt: &str) {
+    let lower = prompt.to_lowercase();
+    for phrase in [
+        "debes entrar",
+        "tienes que entrar",
+        "entra al repertorio",
+        "entrar al repertorio",
+        "entrar en el repertorio",
+        "debes abrir el repertorio",
+        "tienes que abrir el repertorio",
+        "abre el repertorio",
+        "pídele que abra",
+        "pide que abra",
+        "pide que entre",
+        "ingresa al repertorio",
+        "ve al repertorio",
+        "navega al repertorio",
+        "debes ir al repertorio",
+    ] {
+        assert!(
+            !lower.contains(phrase),
+            "prompt must not tell the user to open/enter a repertoire (found {phrase:?}): {prompt}"
+        );
+    }
+    assert!(
+        lower.contains("destino por defecto"),
+        "prompt must state the active repertoire is only the default destination: {prompt}"
+    );
+    assert!(
+        lower.contains("list_presentations"),
+        "prompt must explain name resolution: {prompt}"
+    );
+}
+
+/// L4: the browser always sends `presentation_id` when a repertoire was opened or
+/// seeded. If the user then names ANOTHER repertoire in the chat, the result must
+/// land in the named one. Pre-fix the audio turn with a destination did not offer
+/// `list_presentations`, so the name could not be resolved and the model told the
+/// user to enter that repertoire in the UI.
+#[tokio::test]
+async fn test_chat_api_presentation_id_named_other_repertoire_wins_as_destination() {
+    let (_app, state, _tmp) = setup_test_app();
+    let state = state.with_youtube_downloader(Arc::new(FakeYouTubeDownloader));
+    let active = state.create_presentation.execute("Show Activo").unwrap();
+    let other = state.create_presentation.execute("Show Destino").unwrap();
+
+    let provider = Arc::new(RecordingProvider::new(vec![
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4_list".to_string(),
+                name: "list_presentations".to_string(),
+                arguments: json!({}).to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4_get".to_string(),
+                name: "get_presentation".to_string(),
+                arguments: json!({ "presentation_id": "Show Destino" }).to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4_download".to_string(),
+                name: "download_youtube_track".to_string(),
+                arguments: json!({ "url": "https://youtu.be/dQw4w9WgXcQ" }).to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4_add".to_string(),
+                name: "add_track_from_staged".to_string(),
+                arguments: json!({
+                    "presentation_id": "Show Destino",
+                    "title": "Video de la usuaria"
+                })
+                .to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: Some("Listo.".to_string()),
+            tool_calls: vec![],
+        },
+    ]));
+    let state = state.with_agent_provider(
+        Some(provider.clone()),
+        AgentLimits::default(),
+        "openai/gpt-oss-120b".to_string(),
+    );
+    let app = create_router(state.clone());
+
+    let result = post_agent_chat(
+        &app,
+        json!({
+            "message": "Descarga https://youtu.be/dQw4w9WgXcQ y guárdalo en Show Destino",
+            "presentation_id": active.id,
+        }),
+    )
+    .await;
+
+    // Saved in the NAMED repertoire, not in the presentation_id one.
+    let other_items = state.item_repo.list_by_presentation(&other.id).unwrap();
+    assert_eq!(
+        other_items.len(),
+        1,
+        "the named repertoire must receive the track"
+    );
+    match &other_items[0].payload {
+        shirley_show::domain::show_item::ShowItemPayload::Track(t) => {
+            assert_eq!(t.title, "Video de la usuaria");
+        }
+        _ => panic!("expected a track"),
+    }
+    assert_eq!(
+        state.item_repo.list_by_presentation(&active.id).unwrap().len(),
+        0,
+        "the default destination must not receive the track when another was named"
+    );
+    let actions = result["actions_taken"].as_array().unwrap();
+    assert_eq!(
+        actions
+            .iter()
+            .map(|a| a["tool"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["download_youtube_track", "add_track_from_staged"]
+    );
+
+    let snapshots = provider.snapshots();
+    let tools = &snapshots[0].0;
+    for tool in [
+        "list_presentations",
+        "get_presentation",
+        "download_youtube_track",
+        "add_track_from_staged",
+    ] {
+        assert!(
+            tools.iter().any(|t| t == tool),
+            "audio turn with presentation_id must still offer {tool}: {tools:?}"
+        );
+    }
+    assert_no_open_repertoire_instruction(&snapshots[0].1);
+}
+
+/// L4: with `presentation_id=A`, a source track that exists only in repertoire B
+/// must be found by name (list_presentations/get_presentation) and the separated
+/// result saved in A (the default destination stays).
+#[tokio::test]
+async fn test_chat_api_presentation_id_source_track_in_other_repertoire_saved_in_active() {
+    let (_app, state, _tmp) = setup_test_app();
+    let fake_sep = Arc::new(FakeVocalSeparator::new());
+    let state = state.with_vocal_separator(fake_sep.clone());
+    let active = state.create_presentation.execute("Show Activo").unwrap();
+    let other = state.create_presentation.execute("Show Origen").unwrap();
+
+    // "Gitana" exists ONLY in Show Origen.
+    let (stage_id, stage_path) = state.storage.create_staging_file().unwrap();
+    std::fs::write(&stage_path, b"fake mp3 source").unwrap();
+    let source_track = state
+        .upload_track
+        .execute(&other.id, "Gitana", &stage_id, AudioFormat::Mp3, 15)
+        .unwrap();
+
+    let provider = Arc::new(RecordingProvider::new(vec![
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4b_list".to_string(),
+                name: "list_presentations".to_string(),
+                arguments: json!({}).to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4b_get".to_string(),
+                name: "get_presentation".to_string(),
+                arguments: json!({ "presentation_id": "Show Origen" }).to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4b_sep".to_string(),
+                name: "separate_vocals".to_string(),
+                arguments: json!({
+                    "mode": "chorus",
+                    "track_id": source_track.id
+                })
+                .to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "call_l4b_add".to_string(),
+                name: "add_track_from_staged".to_string(),
+                arguments: json!({
+                    "presentation_id": active.id,
+                    "title": "Gitana (Coros)"
+                })
+                .to_string(),
+            }],
+        },
+        CompletionResponse {
+            content: Some("Listo.".to_string()),
+            tool_calls: vec![],
+        },
+    ]));
+    let state = state.with_agent_provider(
+        Some(provider.clone()),
+        AgentLimits::default(),
+        "openai/gpt-oss-120b".to_string(),
+    );
+    let app = create_router(state.clone());
+
+    let result = post_agent_chat(
+        &app,
+        json!({
+            "message": "Separa los coros de Gitana",
+            "presentation_id": active.id,
+        }),
+    )
+    .await;
+
+    // Found in the other repertoire, saved in the active one.
+    let active_items = state.item_repo.list_by_presentation(&active.id).unwrap();
+    assert_eq!(
+        active_items.len(),
+        1,
+        "the separated track must land in the presentation_id repertoire"
+    );
+    match &active_items[0].payload {
+        shirley_show::domain::show_item::ShowItemPayload::Track(t) => {
+            assert_eq!(t.title, "Gitana (Coros)");
+        }
+        _ => panic!("expected a track"),
+    }
+    assert_eq!(
+        state.item_repo.list_by_presentation(&other.id).unwrap().len(),
+        1,
+        "the source repertoire keeps only its original track"
+    );
+    let actions = result["actions_taken"].as_array().unwrap();
+    assert_eq!(
+        actions
+            .iter()
+            .map(|a| a["tool"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec!["separate_vocals", "add_track_from_staged"]
+    );
+    assert_eq!(
+        fake_sep.execution_count.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+
+    let snapshots = provider.snapshots();
+    let tools = &snapshots[0].0;
+    for tool in ["list_presentations", "get_presentation", "separate_vocals", "add_track_from_staged"] {
+        assert!(
+            tools.iter().any(|t| t == tool),
+            "audio turn with presentation_id must offer {tool}: {tools:?}"
+        );
+    }
+    assert_no_open_repertoire_instruction(&snapshots[0].1);
 }
