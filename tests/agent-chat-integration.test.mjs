@@ -30,7 +30,10 @@ const chatPanelModulePath = resolve(process.cwd(), 'frontend/js/components/organ
 const { createAgentChatPanel } = await import(pathToFileURL(chatPanelModulePath).href);
 
 const agentChatApiModulePath = resolve(process.cwd(), 'frontend/js/data/agent-chat-api.js');
-const { sendAgentChatMessage } = await import(pathToFileURL(agentChatApiModulePath).href);
+const { sendAgentChatMessage, getAgentModel, updateAgentModel } = await import(pathToFileURL(agentChatApiModulePath).href);
+
+const requestJsonModulePath = resolve(process.cwd(), 'frontend/js/data/request-json.js');
+const { ApiError } = await import(pathToFileURL(requestJsonModulePath).href);
 
 console.log('Running Agent Chat Route and Composition Integration Tests...');
 
@@ -644,6 +647,242 @@ const turnsNotFound = () => ({
   unsubscribe();
   ctrl.destroy();
   console.log('✓ 14. subir_afiche execution triggers reactive view refresh for event');
+}
+
+// 15. S1/T2: model control loads the current model on panel open (GET /api/agent/model)
+//     and saves a valid choice through PATCH with saving/saved feedback.
+{
+  const modelCalls = [];
+  let currentModel = 'gpt-4o-mini';
+  const suggestions = ['gpt-4o-mini', 'gpt-4o'];
+
+  globalThis.fetch = async (url, opts = {}) => {
+    const method = (opts.method || 'GET').toUpperCase();
+    if (String(url).includes('/api/agent/model')) {
+      modelCalls.push({ url: String(url), method, body: opts.body });
+      if (method === 'GET') {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ model: currentModel, suggestions }),
+        };
+      }
+      if (method === 'PATCH') {
+        const parsed = JSON.parse(opts.body);
+        if (!suggestions.includes(parsed.model)) {
+          // Contract: invalid -> 400 {"error":"invalid_model"}
+          return {
+            ok: false,
+            status: 400,
+            headers: { get: () => 'application/json' },
+            json: async () => ({ error: 'invalid_model' }),
+          };
+        }
+        currentModel = parsed.model;
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ model: currentModel, suggestions }),
+        };
+      }
+    }
+    return {
+      ok: false,
+      status: 404,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ error: { code: 'not_found', message: 'Not found' } }),
+    };
+  };
+
+  const state = createChatState();
+  const ctrl = createAgentChatController({ chatState: state });
+
+  // No model request while the panel has never been opened
+  assert.equal(modelCalls.length, 0, 'Model must not load before the panel opens');
+
+  ctrl.open();
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.ok(
+    modelCalls.some((c) => c.method === 'GET' && c.url.includes('/api/agent/model')),
+    'Opening the panel must GET /api/agent/model'
+  );
+
+  const selectorEl = ctrl.panelEl.querySelector('.agent-model-selector');
+  assert.ok(selectorEl !== null, 'Panel header must contain the model selector');
+  const inputEl = selectorEl.querySelector('.agent-model-selector-input');
+  const saveBtn = selectorEl.querySelector('.agent-model-selector-save');
+  const statusEl = selectorEl.querySelector('.agent-model-selector-status');
+
+  assert.equal(inputEl.value, 'gpt-4o-mini', 'Loaded model must be visible in the input');
+  assert.equal(selectorEl.querySelectorAll('option').length, 2, 'Suggestions must render as datalist options');
+  assert.ok(selectorEl.classList.contains('is-idle'), 'After load the selector returns to idle');
+
+  // Save a valid model: PATCH body, saved feedback, visible value updated
+  inputEl.value = 'gpt-4o';
+  saveBtn.dispatchEvent(new Event('click'));
+  await new Promise((r) => setTimeout(r, 20));
+
+  const patchCall = modelCalls.find((c) => c.method === 'PATCH');
+  assert.ok(patchCall, 'Save must PATCH /api/agent/model');
+  assert.deepEqual(JSON.parse(patchCall.body), { model: 'gpt-4o' }, 'PATCH body must be {"model": string}');
+  assert.equal(inputEl.value, 'gpt-4o', 'Saved model from the response must update the visible value');
+  assert.ok(selectorEl.classList.contains('is-saved'));
+  assert.ok(statusEl.textContent.includes('Saved'), 'Saved feedback must be announced');
+
+  // Invalid model: 400 invalid_model -> error feedback, active model unchanged
+  inputEl.value = 'not a valid model';
+  saveBtn.dispatchEvent(new Event('click'));
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.ok(selectorEl.classList.contains('is-error'), 'Rejected model must show error state');
+  assert.ok(statusEl.textContent.includes('Invalid model'), 'invalid_model must map to invalid feedback');
+  assert.equal(currentModel, 'gpt-4o', 'Active model must be unchanged after rejection');
+  assert.equal(inputEl.value, 'gpt-4o', 'Input must revert to the active model after rejection');
+
+  ctrl.destroy();
+  console.log('✓ 15. Panel open loads the model (GET), save PATCHes and shows saved/invalid feedback');
+}
+
+// 16. S1/T2: saving feedback while the PATCH is in flight (button disabled, status announced)
+{
+  const state = createChatState();
+  let resolveSave = null;
+  const ctrl = createAgentChatController({
+    chatState: state,
+    getAgentModelFn: async () => ({ model: 'm-old', suggestions: ['m-old', 'm-new'] }),
+    updateAgentModelFn: () =>
+      new Promise((res) => {
+        resolveSave = () => res({ model: 'm-new', suggestions: ['m-old', 'm-new'] });
+      }),
+  });
+
+  ctrl.open();
+  await new Promise((r) => setTimeout(r, 10));
+
+  const selectorEl = ctrl.panelEl.querySelector('.agent-model-selector');
+  const inputEl = selectorEl.querySelector('.agent-model-selector-input');
+  const saveBtn = selectorEl.querySelector('.agent-model-selector-save');
+  const statusEl = selectorEl.querySelector('.agent-model-selector-status');
+
+  assert.equal(inputEl.value, 'm-old');
+
+  inputEl.value = 'm-new';
+  saveBtn.dispatchEvent(new Event('click'));
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.ok(selectorEl.classList.contains('is-saving'), 'Saving state must be visible while the PATCH runs');
+  assert.ok(saveBtn.hasAttribute('disabled'), 'Save button must be disabled while saving');
+  assert.ok(statusEl.textContent.includes('Saving'), 'Saving feedback must be announced');
+  assert.equal(inputEl.value, 'm-new', 'Typed value must remain while saving');
+
+  resolveSave();
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.ok(selectorEl.classList.contains('is-saved'));
+  assert.equal(saveBtn.hasAttribute('disabled'), false);
+  assert.ok(statusEl.textContent.includes('Saved'));
+  assert.equal(inputEl.value, 'm-new', 'Response model must update the visible value');
+
+  ctrl.destroy();
+  console.log('✓ 16. In-flight save shows saving feedback with a disabled button, then saved');
+}
+
+// 17. S1/T2: graceful API failure — load and save errors never break the panel
+{
+  const state = createChatState();
+  const ctrl = createAgentChatController({
+    chatState: state,
+    getAgentModelFn: async () => {
+      throw new ApiError(0, 'network_error', 'No se pudo conectar con el servidor.');
+    },
+    updateAgentModelFn: async () => {
+      throw new ApiError(500, 'http_500', 'Server error');
+    },
+  });
+
+  // Opening with a failing GET must not throw and must show error feedback
+  ctrl.open();
+  await new Promise((r) => setTimeout(r, 10));
+
+  const selectorEl = ctrl.panelEl.querySelector('.agent-model-selector');
+  const inputEl = selectorEl.querySelector('.agent-model-selector-input');
+  const saveBtn = selectorEl.querySelector('.agent-model-selector-save');
+  const statusEl = selectorEl.querySelector('.agent-model-selector-status');
+
+  assert.ok(selectorEl.classList.contains('is-error'), 'Failed load must show the error state');
+  assert.ok(statusEl.textContent.length > 0, 'Failed load must announce a message');
+  assert.equal(saveBtn.hasAttribute('disabled'), false, 'Control stays usable after a failed load');
+
+  // A failing save also degrades to error feedback without throwing
+  inputEl.value = 'whatever';
+  saveBtn.dispatchEvent(new Event('click'));
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.ok(selectorEl.classList.contains('is-error'));
+  assert.ok(statusEl.textContent.includes('Could not save'), 'Non-400 failures must map to a generic save error');
+  assert.equal(saveBtn.hasAttribute('disabled'), false);
+
+  // The chat itself is untouched: sending still goes through the normal flow
+  let chatCalled = false;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/agent/chat')) chatCalled = true;
+    if (isAsyncTurnsUrl(url)) return turnsNotFound();
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ message: 'ok', actions_taken: [] }),
+    };
+  };
+  await ctrl.sendAndOpen('Hola');
+  assert.equal(chatCalled, true, 'Chat send path must be unaffected by model-control failures');
+
+  ctrl.destroy();
+  console.log('✓ 17. Model load/save API failures degrade to error feedback without breaking chat');
+}
+
+// 18. S1/T2: API client functions hit the fixed contract endpoints
+{
+  const calls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: (opts.method || 'GET').toUpperCase(), body: opts.body });
+    if (String(url).includes('/api/agent/model') && (opts.method || '').toUpperCase() === 'PATCH') {
+      return {
+        ok: false,
+        status: 400,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ error: 'invalid_model' }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ model: 'gpt-4o-mini', suggestions: ['gpt-4o-mini'] }),
+    };
+  };
+
+  const loaded = await getAgentModel();
+  assert.deepEqual(loaded, { model: 'gpt-4o-mini', suggestions: ['gpt-4o-mini'] });
+  assert.equal(calls[0].method, 'GET');
+  assert.ok(calls[0].url.includes('/api/agent/model'));
+
+  let patchError = null;
+  try {
+    await updateAgentModel('bad model');
+  } catch (err) {
+    patchError = err;
+  }
+  assert.ok(patchError instanceof ApiError, 'PATCH rejection must surface as ApiError');
+  assert.equal(patchError.status, 400);
+  assert.equal(patchError.code, 'invalid_model', '400 {"error":"invalid_model"} must normalize to code invalid_model');
+  assert.deepEqual(JSON.parse(calls[1].body), { model: 'bad model' });
+  assert.equal(calls[1].method, 'PATCH');
+
+  console.log('✓ 18. getAgentModel/updateAgentModel follow the GET/PATCH /api/agent/model contract');
 }
 
 console.log('All Agent Chat Route and Composition integration tests passed!');
