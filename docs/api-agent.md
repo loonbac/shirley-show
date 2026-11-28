@@ -10,6 +10,7 @@ pista.
 
 ## POST /api/agent/chat (síncrono, sin cambios)
 
+- Usa el modelo activo configurado vía `PATCH /api/agent/model` (ver más abajo); el cambio aplica al **siguiente turno** de este endpoint y de `/api/agent/chat/turns`. El contrato de request/response de este endpoint no cambia.
 - Body: `application/json` o `multipart/form-data` con los campos `message`
   (obligatorio, máx. 32.000 caracteres), `presentation_id`, `event_id`,
   `staged_audio_id`, `conversation_id`, `session_id`, `history` (JSON) y, en
@@ -26,7 +27,8 @@ pista.
 ## POST /api/agent/chat/turns (asíncrono)
 
 - Mismo body, mismo parseo y **los mismos errores de validación (mismo status y
-  mismo body) que el endpoint síncrono**.
+  mismo body) que el endpoint síncrono**. El turno usa el modelo activo
+  configurado vía `PATCH /api/agent/model` (aplica al siguiente turno; ver más abajo).
 - Si el body es válido: `202` dentro de ~1 s con
   `{"turn_id":"<uuid>","status":"running"}`. El turno sigue corriendo en el
   servidor ejecutando exactamente el mismo caso de uso que el endpoint
@@ -66,6 +68,38 @@ pista.
 ## GET /api/agent/gpu-status
 
 - `200 {"mode":"colab"|"local","pc_online":bool}`.
+
+## GET /api/agent/model
+
+Informa el modelo activo para los turnos del chat del agente, junto con una lista
+pequeña y curada de identificadores de modelo sugeridos.
+
+- `200` con:
+
+```json
+{ "model": "<id del modelo activo>", "suggestions": ["<id de modelo>", "..."] }
+```
+
+## PATCH /api/agent/model
+
+Cambia el modelo que usa el chat del agente. El control que llama a este endpoint
+vive en el **encabezado del panel de chat de Ressy**, accesible desde cualquier
+pantalla del panel.
+
+- Body: `application/json` con `{"model": "<id de modelo>"}`.
+- `200` con la misma forma que `GET /api/agent/model`:
+  `{"model": "<nuevo id de modelo activo>", "suggestions": [...]}`.
+- `model` inválido, vacío o malformado (tipo incorrecto, no string, vacío tras
+  recortar espacios, por encima del límite de longitud o con caracteres fuera de
+  los usados por los id reales de proveedores): `400 {"error":"invalid_model"}` y
+  **sin cambio de estado** — el modelo activo queda como estaba.
+- Persistencia: la elección se guarda en `<data_dir>/agent-model.json` (escritura
+  atómica). Al reiniciar, una elección persistida **prevalece sobre la variable de
+  entorno `OPENCODE_MODEL`**; sin archivo persistido, `OPENCODE_MODEL` (o su valor
+  por defecto) sigue siendo el modelo activo.
+- Efecto: el modelo activo aplica al **siguiente turno** tanto en
+  `POST /api/agent/chat` como en `POST /api/agent/chat/turns`; no hace falta
+  redesplegar. Los contratos de request/response de esos dos endpoints no cambian.
 
 ## Notas de comportamiento (repertorio destino)
 
