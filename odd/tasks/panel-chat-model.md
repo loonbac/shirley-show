@@ -10,7 +10,7 @@ S1 — «seria bueno que agregues una manera de poder cambiar de modelo facilmen
 
 T1 — S1 — backend Rust writer — commit: 34756ca
 T2 — S1 — frontend JS writer — commit: 2b93644
-T3 — S1 — docs and final gate — commit: pending
+T3 — S1 — docs and final gate — commit: caffbfc
 
 ## Log
 
