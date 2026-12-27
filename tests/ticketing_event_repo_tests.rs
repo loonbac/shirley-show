@@ -676,3 +676,86 @@ fn test_update_event_lowered_capacity_first_then_sale_exceeds_fails() {
     let tickets = repo.list_tickets("evt-seq-cap", None, None, None).unwrap();
     assert_eq!(tickets.len(), 0);
 }
+
+#[test]
+fn test_zero_priced_type_sale_is_born_paid_but_priced_type_keeps_requested_status() {
+    let temp_file = NamedTempFile::new().expect("temp file");
+    let pool = init_pool(temp_file.path().to_str().unwrap()).unwrap();
+    migrate_pool(&pool).unwrap();
+
+    let repo = SqliteTicketingRepository::new(pool.clone());
+
+    let event = Event::new(
+        "evt-gratis-cero".to_string(),
+        "Show Gratis".to_string(),
+        "2026-12-31T21:00:00Z".to_string(),
+        "Teatro".to_string(),
+        vec![
+            TicketType::new("General", Money::from_soles(20.0).unwrap(), 10).unwrap(),
+            TicketType::new("Gratis", Money::zero(), 20).unwrap(),
+        ],
+        false,
+        None,
+        "2026-12-01T00:00:00Z".to_string(),
+        "2026-12-01T00:00:00Z".to_string(),
+    )
+    .unwrap();
+    repo.create_event(&event).unwrap();
+
+    let creds: Vec<_> = (0..3)
+        .map(|i| GeneratedCredentials {
+            id: format!("tix-gratis-{i}"),
+            scan_token: ScanToken::new(format!("st_{:064x}", i + 11)).unwrap(),
+            qr_secret: QrSecret::new(format!("{:032x}", i + 11)).unwrap(),
+        })
+        .collect();
+
+    // A zero-priced type requested as Pendiente must still be born Pagado at
+    // S/ 0, keeping the requested payment method, with a renderable QR.
+    let gratis = repo
+        .issue_sale(
+            &SellTicketsInput {
+                evento_id: "evt-gratis-cero".to_string(),
+                interesado_id: None,
+                nombre_comprador: "Invitado Gratis".to_string(),
+                contacto: "999000111".to_string(),
+                tipo_entrada: "Gratis".to_string(),
+                cantidad: 2,
+                medio_pago: PaymentMethod::Yape,
+                estado_pago: PaymentStatus::Pendiente,
+            },
+            creds[..2].to_vec(),
+        )
+        .expect("issue zero-priced sale");
+
+    assert_eq!(gratis.len(), 2);
+    for t in &gratis {
+        assert_eq!(t.precio, Money::zero());
+        assert_eq!(t.estado_pago, PaymentStatus::Pagado);
+        assert_eq!(t.medio_pago, PaymentMethod::Yape);
+        assert_eq!(t.tipo_entrada, "Gratis");
+        assert!(t.render_qr_svg(None).is_some());
+    }
+
+    // Preserve: a priced type requested as Pendiente stays Pendiente at its price.
+    let general = repo
+        .issue_sale(
+            &SellTicketsInput {
+                evento_id: "evt-gratis-cero".to_string(),
+                interesado_id: None,
+                nombre_comprador: "Comprador General".to_string(),
+                contacto: "999000222".to_string(),
+                tipo_entrada: "General".to_string(),
+                cantidad: 1,
+                medio_pago: PaymentMethod::Yape,
+                estado_pago: PaymentStatus::Pendiente,
+            },
+            creds[2..].to_vec(),
+        )
+        .expect("issue priced sale like before");
+
+    assert_eq!(general.len(), 1);
+    assert_eq!(general[0].precio, Money::from_soles(20.0).unwrap());
+    assert_eq!(general[0].estado_pago, PaymentStatus::Pendiente);
+    assert!(general[0].render_qr_svg(None).is_none());
+}
