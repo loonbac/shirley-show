@@ -123,9 +123,20 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
             // a real session cookies file (when the operator drops one at
             // cookies_path) or a configured proxy gets past the check that
             // otherwise rejects datacenter-IP extraction outright.
-            if let Some(cookies) = &config.cookies_path {
-                if cookies.exists() {
-                    cmd.arg("--cookies").arg(cookies);
+            // A configured proxy wins over cookies: session cookies are bound
+            // to the egress IP they were created on, and presenting them from
+            // a different exit IP makes YouTube withhold media formats
+            // (verified in production: proxy alone downloads, proxy+cookies
+            // from another IP gets only storyboard images).
+            let proxy_set = config
+                .proxy
+                .as_ref()
+                .is_some_and(|proxy| !proxy.trim().is_empty());
+            if !proxy_set {
+                if let Some(cookies) = &config.cookies_path {
+                    if cookies.exists() {
+                        cmd.arg("--cookies").arg(cookies);
+                    }
                 }
             }
             if let Some(proxy) = &config.proxy {

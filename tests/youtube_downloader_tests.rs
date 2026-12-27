@@ -171,6 +171,35 @@ async fn test_process_downloader_exact_structured_arguments_and_192k_mp3() {
 }
 
 #[tokio::test]
+async fn test_proxy_takes_precedence_over_cookies() {
+    let env = TestEnvironment::new();
+    let cookies_path = env.staging_dir.join("yt-cookies.txt");
+    fs::write(&cookies_path, "# Netscape HTTP Cookie File\n").expect("write cookies file");
+
+    let mut config = env.config();
+    config.cookies_path = Some(cookies_path);
+    config.proxy = Some("http://proxy.example:823".to_string());
+    let downloader = ProcessYoutubeDownloader::new(config);
+
+    let stage_id = "test-stage-proxy-wins";
+    let url = YouTubeUrl::parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ").expect("valid url");
+    let target = YoutubeDownloadTarget {
+        stage_id: stage_id.to_string(),
+        staging_dir: env.staging_dir.clone(),
+    };
+    downloader.download(url, target).await.expect("download should succeed");
+
+    let logged_args = fs::read_to_string(&env.log_file).expect("should read logged args");
+    let args: Vec<&str> = logged_args.lines().collect();
+    assert!(args.contains(&"--proxy"), "proxy must be passed: {args:?}");
+    assert!(args.contains(&"http://proxy.example:823"));
+    assert!(
+        !args.contains(&"--cookies"),
+        "cookies must be skipped when a proxy is configured: {args:?}"
+    );
+}
+
+#[tokio::test]
 async fn test_rejects_duration_exceeding_1200_seconds() {
     let env = TestEnvironment::new();
 
