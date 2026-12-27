@@ -117,14 +117,10 @@ Cada intercambio del chat se guarda en el servidor: el mensaje del usuario
 al empezar el turno y la respuesta del asistente al terminarlo, con el
 `notice.code` cuando el turno cerró en timeout o error (migración
 `0004_chat_history.sql`). Los turnos async además registran su resultado en
-`chat_turns`. Solo superficie de panel.
-
-- `GET /api/agent/conversations?limit=20` (1..100, por defecto 20): lista las
-  conversaciones recientes con `message_count`, `last_role`, `last_preview`
-  (160 caracteres) y `last_notice_code`.
-- `GET /api/agent/conversations/{id}/messages`: mensajes en orden
-  (`{id, role, content, notice_code, created_at}`). Si la conversación no
-  existe: `404 {"error":"conversation_not_found"}`.
+`chat_turns`. Sin endpoints HTTP de lectura: el historial es archivo del servidor y solo
+lo lee el operador desde la base (`chat_conversations`, `chat_messages`,
+`chat_turns`) en el host. Ningún cliente del panel puede enumerar o leer
+conversaciones ajenas.
 
 El presupuesto de tiempo de un turno arranca corto (75 s) y solo se extiende
 a 600 s cuando el turno realmente llama a `separate_vocals` (120 s para

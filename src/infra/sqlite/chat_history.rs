@@ -60,7 +60,7 @@ pub fn append_message(
          VALUES (?1, ?2, ?3, ?3)
          ON CONFLICT(id) DO UPDATE SET
              updated_at = excluded.updated_at,
-             presentation_id = COALESCE(excluded.presentation_id, chat_conversations.presentation_id)",
+             presentation_id = COALESCE(chat_conversations.presentation_id, excluded.presentation_id)",
         params![conversation_id, presentation_id, ts],
     )
     .map_err(db_err)?;

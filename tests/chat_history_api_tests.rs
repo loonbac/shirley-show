@@ -40,7 +40,7 @@ impl ChatCompletionProvider for MockProvider {
     }
 }
 
-fn setup_app_with_provider(response: CompletionResponse) -> (axum::Router, TempDir) {
+fn setup_app_with_provider(response: CompletionResponse) -> (axum::Router, AppState, TempDir) {
     let temp_dir = TempDir::new().expect("create temp dir");
     let audio_dir = temp_dir.path().join("audio");
     std::fs::create_dir_all(audio_dir.join("files")).unwrap();
@@ -82,7 +82,8 @@ fn setup_app_with_provider(response: CompletionResponse) -> (axum::Router, TempD
         AgentLimits::default(),
         "openai/gpt-oss-120b".to_string(),
     );
-    (create_router(state), temp_dir)
+    let app = create_router(state.clone());
+    (app, state, temp_dir)
 }
 
 async fn body_json(response: axum::response::Response) -> Value {
@@ -95,9 +96,27 @@ async fn body_json(response: axum::response::Response) -> Value {
     })
 }
 
+
+fn assert_exchange(state: &AppState, conversation_id: &str, user: &str, assistant: &str) {
+    use shirley_show::infra::sqlite::chat_history;
+    let messages =
+        chat_history::list_messages(&state.pool, conversation_id).expect("list messages");
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0].role, "user");
+    assert_eq!(messages[0].content, user);
+    assert_eq!(messages[1].role, "assistant");
+    assert_eq!(messages[1].content, assistant);
+    let conversations = chat_history::list_conversations(&state.pool, 20).expect("list");
+    assert!(conversations.iter().any(|c| {
+        c.id == conversation_id
+            && c.message_count == 2
+            && c.last_role.as_deref() == Some("assistant")
+    }));
+}
+
 #[tokio::test]
 async fn sync_chat_exchange_is_persisted_and_readable() {
-    let (app, _tmp) = setup_app_with_provider(CompletionResponse {
+    let (app, state, _tmp) = setup_app_with_provider(CompletionResponse {
         content: Some("¡Hola! Soy Ressy.".to_string()),
         tool_calls: vec![],
     });
@@ -122,42 +141,12 @@ async fn sync_chat_exchange_is_persisted_and_readable() {
     // reply before writing it, so a drained body implies a stored exchange.
     let _ = response.into_body().collect().await.unwrap();
 
-    let req = Request::builder()
-        .method("GET")
-        .uri("/api/agent/conversations")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let list = body_json(response).await;
-    let conversations = list["conversations"].as_array().expect("conversations array");
-    assert_eq!(conversations.len(), 1);
-    assert_eq!(conversations[0]["id"], "conv-sync-1");
-    assert_eq!(conversations[0]["message_count"], 2);
-    assert_eq!(conversations[0]["last_role"], "assistant");
-
-    let req = Request::builder()
-        .method("GET")
-        .uri("/api/agent/conversations/conv-sync-1/messages")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let detail = body_json(response).await;
-    let messages = detail["messages"].as_array().expect("messages array");
-    assert_eq!(messages.len(), 2);
-    assert_eq!(messages[0]["role"], "user");
-    assert_eq!(
-        messages[0]["content"],
-        "Hola Ressy, prueba de persistencia"
-    );
-    assert_eq!(messages[1]["role"], "assistant");
-    assert_eq!(messages[1]["content"], "¡Hola! Soy Ressy.");
+    assert_exchange(&state, "conv-sync-1", "Hola Ressy, prueba de persistencia", "¡Hola! Soy Ressy.");
 }
 
 #[tokio::test]
-async fn async_turn_exchange_is_persisted_and_unknown_conversation_404s() {
-    let (app, _tmp) = setup_app_with_provider(CompletionResponse {
+async fn async_turn_exchange_is_persisted() {
+    let (app, state, _tmp) = setup_app_with_provider(CompletionResponse {
         content: Some("Respuesta async.".to_string()),
         tool_calls: vec![],
     });
@@ -197,28 +186,5 @@ async fn async_turn_exchange_is_persisted_and_unknown_conversation_404s() {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 
-    let req = Request::builder()
-        .method("GET")
-        .uri("/api/agent/conversations/conv-async-1/messages")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let detail = body_json(response).await;
-    let messages = detail["messages"].as_array().expect("messages array");
-    assert_eq!(messages.len(), 2);
-    assert_eq!(messages[0]["role"], "user");
-    assert_eq!(messages[0]["content"], "Pregunta async de persistencia");
-    assert_eq!(messages[1]["role"], "assistant");
-    assert_eq!(messages[1]["content"], "Respuesta async.");
-
-    let req = Request::builder()
-        .method("GET")
-        .uri("/api/agent/conversations/no-existe/messages")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    let body = body_json(response).await;
-    assert_eq!(body["error"], "conversation_not_found");
+    assert_exchange(&state, "conv-async-1", "Pregunta async de persistencia", "Respuesta async.");
 }
