@@ -362,12 +362,15 @@ impl TicketingTransactions for SqliteTicketingRepository {
             ));
         }
 
-        // 4. Invariants for Courtesy vs Normal sale
-        let (precio, estado_pago) = if input.medio_pago == PaymentMethod::Cortesia {
-            (Money::zero(), PaymentStatus::Pagado)
-        } else {
-            (tipo.precio, input.estado_pago)
-        };
+        // 4. Invariants for Courtesy vs Normal sale. A zero-priced ticket
+        // type is also born Pagado: charging S/ 0 leaves nothing pending, and
+        // a Pendiente zero ticket would render no QR and be refused at the door.
+        let (precio, estado_pago) =
+            if input.medio_pago == PaymentMethod::Cortesia || tipo.precio == Money::zero() {
+                (Money::zero(), PaymentStatus::Pagado)
+            } else {
+                (tipo.precio, input.estado_pago)
+            };
 
         let now = chrono::Utc::now().to_rfc3339();
         let mut created_tickets = Vec::with_capacity(credentials.len());
