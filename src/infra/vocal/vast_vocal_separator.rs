@@ -1069,6 +1069,7 @@ impl VastVocalSeparator {
         destination: &str,
         timeout: Duration,
         step: &str,
+        max_attempts: u32,
     ) -> Result<(), VocalSeparationError> {
         let started = Instant::now();
         let mut attempt = 0;
@@ -1086,11 +1087,16 @@ impl VastVocalSeparator {
                 vast_warn!("{step} timed out after {}s", timeout.as_secs());
                 return Err(VocalSeparationError::SeparationFailed);
             }
-            match self.command_output(&mut cmd, remaining).await {
+            // Split the remaining budget across the attempts left so a
+            // hung first try cannot starve the retries.
+            let attempts_left = max_attempts.saturating_sub(attempt).max(1);
+            let attempt_timeout = remaining / attempts_left;
+            match self.command_output(&mut cmd, attempt_timeout).await {
                 Ok(_) => return Ok(()),
                 Err(failure) => {
-                    let retry = failure.is_transient_connection()
-                        && attempt == 0
+                    let retry = (failure.is_transient_connection()
+                        || matches!(failure, CommandFailure::Timeout))
+                        && attempt + 1 < max_attempts
                         && !self.config.transient_retry_delay.is_zero();
                     if retry {
                         vast_info!(
@@ -1326,7 +1332,11 @@ impl VastVocalSeparator {
         private_key: &Path,
         request: &VocalSeparationRequest,
         deadline: Instant,
-    ) -> Result<SeparatedAudio, VocalSeparationError> {
+    ) -> (Result<SeparatedAudio, VocalSeparationError>, bool) {
+        let script_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let script_done_inner = script_done.clone();
+        let result_async: Result<SeparatedAudio, VocalSeparationError> = async move {
+            let script_done = script_done_inner;
         // The launch timeout bounds renting, not the transfer itself: a
         // separation started close to it still owns the caller's deadline.
         let left = || deadline.saturating_duration_since(Instant::now());
@@ -1346,6 +1356,7 @@ impl VastVocalSeparator {
             &format!("root@{}:{REMOTE_INPUT_PATH}", lease.host),
             left(),
             "upload",
+            2,
         )
         .await?;
         vast_info!("upload completed in {}ms", upload_started.elapsed().as_millis());
@@ -1401,6 +1412,8 @@ impl VastVocalSeparator {
             VocalSeparationError::InvalidSeparatorOutput
         })?;
 
+        script_done.store(true, std::sync::atomic::Ordering::SeqCst);
+
         // 2. Download the plain MP3 the script leaves on the worker.
         if let Some(parent) = request.output_path.parent() {
             let _ = tokio::fs::create_dir_all(parent).await;
@@ -1418,6 +1431,7 @@ impl VastVocalSeparator {
             destination,
             left(),
             "download",
+            3,
         )
         .await?;
         vast_info!(
@@ -1481,6 +1495,12 @@ impl VastVocalSeparator {
             duration_secs: local_duration.round() as u32,
             size_bytes,
         })
+        }
+        .await;
+        (
+            result_async,
+            script_done.load(std::sync::atomic::Ordering::SeqCst),
+        )
     }
 
     /// True when an instance from an earlier separation is still rented,
@@ -1656,7 +1676,7 @@ impl VastVocalSeparator {
             return Err(VocalSeparationError::SeparationTimeout);
         }
 
-        let mut result = self
+        let (mut result, mut script_completed) = self
             .run_pipeline(&lease, &private_key, &request, deadline)
             .await;
 
@@ -1698,7 +1718,7 @@ impl VastVocalSeparator {
                         "retry reason={reason}: instance {} ssh healthy, retrying pipeline",
                         lease.instance_id
                     );
-                    result = self
+                    (result, script_completed) = self
                         .run_pipeline(&lease, &private_key, &request, deadline)
                         .await;
                     match &result {
@@ -1749,7 +1769,7 @@ impl VastVocalSeparator {
                                 next.instance_id
                             );
                             lease = next;
-                            result = self
+                            (result, script_completed) = self
                                 .run_pipeline(&lease, &private_key, &request, deadline)
                                 .await;
                             match &result {
@@ -1776,15 +1796,21 @@ impl VastVocalSeparator {
 
         // A healthy instance is kept for ten minutes after success OR after
         // a failed separation; only a proven dead one is destroyed now.
-        // Cancellation is different: nobody is queued to reuse it, so release
-        // immediately even if the pipeline happened to complete.
-        let healthy = if cancelled.load(Ordering::SeqCst) {
-            false
-        } else {
-            match &result {
-                Ok(_) => true,
-                Err(_) => self.instance_is_running(&lease.instance_id).await,
+        // When the remote script already finished, the separated result is
+        // sitting on the worker: keep the instance warm (retention reaps it)
+        // so it stays recoverable even if the caller went away — destroying
+        // it here would throw away a completed separation.
+        let healthy = match &result {
+            Ok(_) => true,
+            Err(_) if script_completed => {
+                vast_warn!(
+                    "keeping instance {} warm after download failure for recovery",
+                    lease.instance_id
+                );
+                self.instance_is_running(&lease.instance_id).await
             }
+            Err(_) if cancelled.load(Ordering::SeqCst) => false,
+            Err(_) => self.instance_is_running(&lease.instance_id).await,
         };
         if healthy {
             vast_info!(
