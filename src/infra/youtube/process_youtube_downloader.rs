@@ -287,6 +287,8 @@ impl ProcessYoutubeDownloader {
                 if stderr_str.contains("not a bot")
                     || stdout_str.contains("not a bot")
                     || stderr_str.contains("Only images are available")
+                    || stderr_str.contains("HTTP Error 403")
+                    || stdout_str.contains("HTTP Error 403")
                 {
                     bot_cell.store(true, std::sync::atomic::Ordering::SeqCst);
                 }
