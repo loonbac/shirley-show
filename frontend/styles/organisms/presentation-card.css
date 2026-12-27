@@ -37,6 +37,9 @@
 }
 
 .presentation-card-title-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   color: var(--color-text);

@@ -96,7 +96,7 @@ export function createPresentationDetailView(props) {
     }
 
     // Detail Header
-    const titleEl = createElement('h2', { class: 'presentation-title-text' }, [presentation.title]);
+    const titleEl = createElement('p', { class: 'presentation-title-text' }, [presentation.title]);
 
     const renameBtn = createIconButton({
       iconName: 'edit',
