@@ -8,9 +8,9 @@
   min-height: var(--touch-target-min, 48px);
   padding: var(--space-2, 8px);
   border-radius: var(--radius-sm, 4px);
-  color: var(--color-text-muted, #71717a);
-  background-color: var(--color-surface-elevated, #ffffff);
-  border: 1px solid var(--color-border, #e4e4e7);
+  color: var(--color-text-muted);
+  background-color: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
   user-select: none;
   -webkit-user-select: none;
   transition: background-color var(--transition-fast, 150ms ease),
@@ -20,21 +20,21 @@
 }
 
 .drag-handle:hover:not(:disabled) {
-  background-color: var(--color-surface-hover, #f4f4f5);
-  color: var(--color-text, #18181b);
-  border-color: var(--color-border-hover, #d4d4d8);
+  background-color: var(--color-surface-hover);
+  color: var(--color-text);
+  border-color: var(--color-border-hover);
 }
 
 .drag-handle:active:not(:disabled),
 .drag-handle.is-dragging {
   cursor: grabbing;
-  background-color: var(--color-surface-active, #e4e4e7);
-  color: var(--color-text, #18181b);
+  background-color: var(--color-surface-active);
+  color: var(--color-text);
   transform: scale(0.96);
 }
 
 .drag-handle:focus-visible {
-  outline: 2px solid var(--color-primary, #6d28d9);
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 

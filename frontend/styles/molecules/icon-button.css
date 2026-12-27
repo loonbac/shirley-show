@@ -28,5 +28,5 @@
 
 .icon-btn-primary:hover:not(:disabled) {
   background-color: var(--color-primary);
-  color: #ffffff;
+  color: var(--color-on-primary);
 }

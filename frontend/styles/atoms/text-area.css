@@ -27,7 +27,6 @@
 }
 
 .text-area:focus {
-  outline: none;
   border-color: var(--color-focus-ring);
 }
 

@@ -229,7 +229,7 @@
 
 .events-badge-active {
   background: rgba(21, 128, 61, 0.12);
-  color: #15803d;
+  color: var(--color-success);
   border: 1px solid rgba(21, 128, 61, 0.25);
 }
 
@@ -246,7 +246,7 @@
 
 .events-badge-warning {
   background: rgba(202, 138, 4, 0.15);
-  color: #b45309;
+  color: var(--color-accent-note);
 }
 
 .events-badge-danger {
@@ -429,10 +429,10 @@
 /* --- Alert Banner --- */
 .events-alert-banner {
   padding: var(--space-3) var(--space-4);
-  background: #fef2f2;
+  background: var(--color-danger-subtle);
   border-left: 3px solid var(--color-danger);
   border-radius: var(--radius-md);
-  color: #991b1b;
+  color: var(--color-danger-hover);
   font-size: var(--font-size-sm);
   display: flex;
   align-items: center;
@@ -492,7 +492,7 @@
 
 .events-metric-card.is-danger {
   border-color: var(--color-danger);
-  background: #fef2f2;
+  background: var(--color-danger-subtle);
 }
 
 /* --- Breakdowns --- */
@@ -689,7 +689,7 @@
 
 .events-form-error {
   padding: var(--space-2) var(--space-3);
-  background: #fef2f2;
+  background: var(--color-danger-subtle);
   border-left: 3px solid var(--color-danger);
   border-radius: var(--radius-sm);
   color: var(--color-danger);
@@ -865,7 +865,7 @@
 
 /* --- Utilities --- */
 .text-success { color: var(--color-success); }
-.text-warning { color: #b45309; }
+.text-warning { color: var(--color-accent-note); }
 .text-danger { color: var(--color-danger); }
 .text-right { text-align: right; }
 .text-center { text-align: center; }
@@ -904,9 +904,9 @@
 
 .events-quick-ticket-unpaid-note {
   font-size: var(--font-size-sm);
-  color: #92400e;
-  background: #fef3c7;
-  border: 1px solid #fde68a;
+  color: var(--color-warning-hover);
+  background: var(--color-warning-subtle);
+  border: 1px solid var(--color-warning-subtle);
   border-radius: var(--radius-sm);
   padding: var(--space-2) var(--space-3);
   margin: var(--space-1) 0;
@@ -992,8 +992,8 @@
 }
 
 .public-ticket-header {
-  background-color: var(--color-primary, #b8860b);
-  color: #ffffff;
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
   padding: var(--space-4);
   text-align: center;
 }
@@ -1009,7 +1009,7 @@
 .public-ticket-pending-svg {
   width: 18px;
   height: 18px;
-  color: #b45309;
+  color: var(--color-accent-note);
   margin-right: 6px;
   vertical-align: text-bottom;
 }
@@ -1065,11 +1065,11 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
-  background: #ffffff;
+  background: var(--color-surface);
   border-radius: var(--radius-md);
   margin: var(--space-2) 0;
   border: 2px dashed var(--color-border);
-  color: #111827;
+  color: var(--color-text);
 }
 
 .public-ticket-qr-box svg {
@@ -1081,15 +1081,15 @@
 
 .public-ticket-qr-instruction {
   font-size: var(--font-size-xs);
-  color: #4b5563;
+  color: var(--color-text-muted);
   text-align: center;
   margin-top: var(--space-2);
 }
 
 .public-ticket-pending-banner {
-  background: #fef3c7;
-  border: 1px solid #f59e0b;
-  color: #92400e;
+  background: var(--color-warning-subtle);
+  border: 1px solid var(--color-warning);
+  color: var(--color-warning-hover);
   border-radius: var(--radius-md);
   padding: var(--space-3);
   text-align: center;
@@ -1125,7 +1125,7 @@
 .public-topbar-title {
   font-weight: var(--font-weight-bold);
   font-size: var(--font-size-lg);
-  color: var(--color-brand-primary, #d97706);
+  color: var(--color-primary);
 }
 
 /* --- Door Mode Zero-Scroll Fullscreen Architecture --- */
@@ -1235,21 +1235,21 @@ body.door-mode-active .shell-main {
 }
 
 .door-banner-valid {
-  background: #15803d;
+  background: var(--color-success);
   color: #ffffff;
-  border: 1px solid #16a34a;
+  border: 1px solid var(--color-success);
 }
 
 .door-banner-used {
-  background: #b45309;
+  background: var(--color-accent-note);
   color: #ffffff;
-  border: 1px solid #d97706;
+  border: 1px solid var(--color-warning);
 }
 
 .door-banner-invalid {
-  background: #b91c1c;
+  background: var(--color-danger-hover);
   color: #ffffff;
-  border: 1px solid #dc2626;
+  border: 1px solid var(--color-danger);
 }
 
 .door-banner-idle {
@@ -1330,7 +1330,7 @@ body.door-mode-active .shell-main {
 }
 
 .door-camera-section.is-active {
-  border-color: #10b981;
+  border-color: var(--color-success);
 }
 
 .door-camera-section.is-paused {
@@ -1356,7 +1356,7 @@ body.door-mode-active .shell-main {
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
   pointer-events: none;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .door-camera-section.is-paused .door-camera-guide {
@@ -1506,14 +1506,14 @@ body.door-mode-active .shell-main {
   align-items: center;
   justify-content: center;
   touch-action: manipulation;
-  transition: all 0.15s ease-in-out;
+  transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, color 0.15s ease-in-out;
 }
 
 .door-tab-btn.active,
 .door-tab-btn[aria-selected="true"] {
-  background: var(--color-brand-primary, #d97706);
-  color: #ffffff;
-  border-color: var(--color-brand-primary, #d97706);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-color: var(--color-primary);
 }
 
 .door-tab-pane {
@@ -1643,7 +1643,7 @@ body.door-mode-active .shell-main {
 .door-sell-total-value {
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
-  color: var(--color-brand-primary, #d97706);
+  color: var(--color-primary);
 }
 
 .door-segment-group {
@@ -1666,14 +1666,14 @@ body.door-mode-active .shell-main {
   align-items: center;
   justify-content: center;
   touch-action: manipulation;
-  transition: all 0.15s ease-in-out;
+  transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, color 0.15s ease-in-out;
 }
 
 .door-segment-btn.active,
 .door-segment-btn[aria-pressed="true"] {
-  background: var(--color-brand-primary, #d97706);
-  color: #ffffff;
-  border-color: var(--color-brand-primary, #d97706);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-color: var(--color-primary);
 }
 
 .door-yape-container {
@@ -1682,7 +1682,7 @@ body.door-mode-active .shell-main {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-4);
-  background: #ffffff;
+  background: var(--color-surface);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-sm);
@@ -1739,11 +1739,11 @@ body.door-mode-active .shell-main {
 .door-shift-badge {
   font-size: 11px;
   font-weight: var(--font-weight-bold);
-  background: #ecfdf5;
-  color: #065f46;
+  background: var(--color-success-subtle);
+  color: var(--color-success);
   padding: 2px 6px;
   border-radius: 9999px;
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--color-success);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1754,16 +1754,16 @@ body.door-mode-active .shell-main {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #10b981;
+  background: var(--color-success);
   flex-shrink: 0;
 }
 
 .door-status-dot.is-active {
-  background: #10b981;
+  background: var(--color-success);
 }
 
 .door-status-dot.is-live {
-  background: #10b981;
+  background: var(--color-success);
   box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
   animation: door-live-pulse 1.8s infinite;
 }
@@ -1787,13 +1787,13 @@ body.door-mode-active .shell-main {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
 }
 
 .door-camera-standby-svg {
   width: 32px;
   height: 32px;
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
 }
 
 .door-banner-svg {
@@ -1934,7 +1934,7 @@ body.door-mode-active .shell-main {
 
 .door-scan-log-section:hover .door-log-handle-pill,
 .door-scan-log-section.is-expanded .door-log-handle-pill {
-  background: var(--color-primary, #b8860b);
+  background: var(--color-primary);
 }
 
 .door-scan-log-header {
@@ -1957,7 +1957,7 @@ body.door-mode-active .shell-main {
 }
 
 .door-log-header-icon {
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   width: 14px;
   height: 14px;
 }
@@ -1967,7 +1967,7 @@ body.door-mode-active .shell-main {
   border: none;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   font-size: 11px;
   font-weight: 600;
   display: inline-flex;
@@ -2024,15 +2024,15 @@ body.door-mode-active .shell-main {
 }
 
 .door-scan-log-row.door-log-valida {
-  border-left-color: #10b981;
+  border-left-color: var(--color-success);
 }
 
 .door-scan-log-row.door-log-ya-usada {
-  border-left-color: #f59e0b;
+  border-left-color: var(--color-warning);
 }
 
 .door-scan-log-row.door-log-invalida {
-  border-left-color: #ef4444;
+  border-left-color: var(--color-danger);
 }
 
 .door-log-time {

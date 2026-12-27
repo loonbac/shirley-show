@@ -1,6 +1,6 @@
 /* ==========================================================================
    Ticket Photo & WhatsApp Sharing Styles
-   Scoped warm ivory & antique gold theme (#b8860b) for Shirley Show.
+   Scoped warm ivory & antique gold theme (var(--color-primary)) for Shirley Show.
    ========================================================================== */
 
 .public-ticket-actions {
@@ -21,9 +21,9 @@
 .ticket-photo-notice {
   text-align: center;
   font-size: var(--font-size-sm, 0.875rem);
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   background: var(--color-primary-subtle, rgba(184, 134, 11, 0.12));
-  border: 1px solid var(--color-border, #e2dbce);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
   padding: 10px 14px;
   margin: var(--space-2, 8px) 0 0 0;

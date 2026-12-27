@@ -464,13 +464,25 @@ export function createDoorView(props) {
       setHistoryExpanded(!isHistoryExpanded);
     });
 
+    handleBar.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      if (bottomSheetDrag && bottomSheetDrag.isJustDragged()) return;
+      setHistoryExpanded(!isHistoryExpanded);
+    });
+
     headerAffordanceBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (bottomSheetDrag && bottomSheetDrag.isJustDragged()) return;
       setHistoryExpanded(!isHistoryExpanded);
     });
 
-    const logHeader = createElement('div', { class: 'door-scan-log-header' }, [
+    const logHeader = createElement('div', {
+      class: 'door-scan-log-header',
+      role: 'button',
+      tabindex: '0',
+      'aria-label': 'Expandir o contraer historial del turno',
+    }, [
       createElement('div', { class: 'door-log-header-left' }, [
         headerIcon,
         headerTitleText,
@@ -478,6 +490,14 @@ export function createDoorView(props) {
       headerAffordanceBtn,
     ]);
     logHeader.addEventListener('click', () => {
+      if (bottomSheetDrag && bottomSheetDrag.isJustDragged()) return;
+      setHistoryExpanded(!isHistoryExpanded);
+    });
+
+    logHeader.addEventListener('keydown', (e) => {
+      if (e.target !== logHeader) return;
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
       if (bottomSheetDrag && bottomSheetDrag.isJustDragged()) return;
       setHistoryExpanded(!isHistoryExpanded);
     });

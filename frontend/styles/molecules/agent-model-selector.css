@@ -13,7 +13,7 @@
 .agent-model-selector-label {
   font-size: var(--font-size-xs, 0.75rem);
   font-weight: var(--font-weight-medium, 500);
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
   flex-shrink: 0;
 }
 
@@ -31,27 +31,26 @@
   width: 100%;
   min-height: 32px;
   padding: 4px var(--space-2, 8px);
-  background-color: var(--color-bg, #faf8f5);
-  border: 1px solid var(--color-border, #e2dbce);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   font-size: var(--font-size-sm, 0.875rem);
   font-family: inherit;
   transition: border-color var(--transition-fast, 150ms ease-in-out);
 }
 
 .agent-model-selector-input:focus {
-  outline: none;
-  border-color: var(--color-focus-ring, #b8860b);
+  border-color: var(--color-focus-ring);
 }
 
 .agent-model-selector-save {
   min-height: 32px;
   padding: 4px var(--space-3, 12px);
-  border: 1px solid var(--color-border, #e2dbce);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
-  background-color: var(--color-surface, #ffffff);
-  color: var(--color-text, #1c1917);
+  background-color: var(--color-surface);
+  color: var(--color-text);
   font-size: var(--font-size-sm, 0.875rem);
   font-weight: var(--font-weight-medium, 500);
   font-family: inherit;
@@ -62,7 +61,7 @@
 }
 
 .agent-model-selector-save:hover:not([disabled]) {
-  background-color: var(--color-surface-hover, #f4efe6);
+  background-color: var(--color-surface-hover);
 }
 
 .agent-model-selector-save[disabled] {
@@ -75,7 +74,7 @@
   flex-basis: 100%;
   font-size: var(--font-size-xs, 0.75rem);
   line-height: 1.3;
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
 }
 
 .agent-model-selector-status:empty {
@@ -83,13 +82,13 @@
 }
 
 .agent-model-selector.is-saved .agent-model-selector-status {
-  color: var(--color-success, #15803d);
+  color: var(--color-success);
 }
 
 .agent-model-selector.is-error .agent-model-selector-status {
-  color: var(--color-danger, #dc2626);
+  color: var(--color-danger);
 }
 
 .agent-model-selector.is-error .agent-model-selector-input {
-  border-color: var(--color-danger, #dc2626);
+  border-color: var(--color-danger);
 }

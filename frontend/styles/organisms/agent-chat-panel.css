@@ -20,7 +20,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  background-color: var(--color-bg, #faf8f5);
+  background-color: var(--color-bg);
   z-index: 1;
   pointer-events: auto;
   will-change: transform, opacity;
@@ -51,7 +51,7 @@
     max-height: calc(100vh - 116px);
     max-height: calc(100dvh - 116px);
     border-radius: var(--radius-lg, 16px);
-    border: 1px solid var(--color-border-subtle, #ede7db);
+    border: 1px solid var(--color-border-subtle);
     box-shadow: 0 20px 48px -8px rgba(184, 134, 11, 0.22), 0 12px 32px -4px rgba(28, 25, 23, 0.18);
     overflow: hidden;
     transform: translateY(16px) scale(0.98);
@@ -128,8 +128,8 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--space-3, 12px) var(--space-4, 16px);
-  background-color: var(--color-surface, #ffffff);
-  border-bottom: 1px solid var(--color-border, #e2dbce);
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
 
@@ -149,7 +149,7 @@
 }
 
 .agent-header-icon {
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   flex-shrink: 0;
 }
 
@@ -157,7 +157,7 @@
   margin: 0;
   font-size: var(--font-size-lg, 1.125rem);
   font-weight: 700;
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -169,9 +169,9 @@
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.35;
-  color: var(--color-text-muted, #574f45);
-  background-color: var(--color-surface-hover, #f4efe6);
-  border: 1px solid var(--color-border-subtle, #ede7db);
+  color: var(--color-text-muted);
+  background-color: var(--color-surface-hover);
+  border: 1px solid var(--color-border-subtle);
   padding: 2px 8px;
   border-radius: 12px;
   /* Wrap instead of truncating: the label is a sentence, so an ellipsis turns
@@ -189,7 +189,7 @@
   min-height: 48px;
   border: none;
   background: transparent;
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
   cursor: pointer;
   border-radius: var(--radius-base, 6px);
   transition: background-color var(--transition-fast, 150ms ease-in-out),
@@ -198,12 +198,12 @@
 }
 
 .agent-chat-close-btn:hover {
-  background-color: var(--color-surface-hover, #f4efe6);
-  color: var(--color-text, #1c1917);
+  background-color: var(--color-surface-hover);
+  color: var(--color-text);
 }
 
 .agent-chat-close-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring, #b8860b);
+  outline: 2px solid var(--color-focus-ring);
 }
 
 /* Transcript */
@@ -213,7 +213,6 @@
   padding: var(--space-4, 16px);
   display: flex;
   flex-direction: column;
-  outline: none;
   scroll-behavior: smooth;
 }
 
@@ -232,18 +231,18 @@
   text-align: center;
   margin: auto;
   padding: var(--space-6, 24px);
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
 }
 
 .agent-chat-empty-state svg {
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   margin-bottom: var(--space-3, 12px);
 }
 
 .agent-chat-empty-title {
   font-size: var(--font-size-lg, 1.125rem);
   font-weight: 600;
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   margin: 0 0 4px 0;
 }
 
@@ -262,9 +261,9 @@
   gap: var(--space-3, 12px);
   padding: var(--space-2, 8px) var(--space-4, 16px);
   background-color: var(--color-primary-subtle, rgba(184, 134, 11, 0.12));
-  border-top: 1px solid var(--color-border-subtle, #ede7db);
+  border-top: 1px solid var(--color-border-subtle);
   font-size: var(--font-size-sm, 0.875rem);
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
 }
 
 .agent-chat-notice-text {
@@ -275,10 +274,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 12px;
-  background-color: var(--color-primary, #b8860b);
-  color: #ffffff;
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
   border: none;
   border-radius: var(--radius-sm, 4px);
   font-family: inherit;
@@ -289,5 +288,5 @@
 }
 
 .agent-chat-retry-btn:hover {
-  background-color: var(--color-primary-hover, #9a7209);
+  background-color: var(--color-primary-hover);
 }

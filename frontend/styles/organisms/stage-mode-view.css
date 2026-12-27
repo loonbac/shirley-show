@@ -113,7 +113,7 @@
 }
 
 .stage-mode-scale-btn:focus-visible {
-  outline: 2px solid var(--color-accent-track, #6d28d9);
+  outline: 2px solid var(--color-accent-track);
   outline-offset: 2px;
 }
 
@@ -150,7 +150,7 @@
 }
 
 .stage-mode-exit-btn:focus-visible {
-  outline: 2px solid var(--color-accent-track, #6d28d9);
+  outline: 2px solid var(--color-accent-track);
   outline-offset: 2px;
 }
 

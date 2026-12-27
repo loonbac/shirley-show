@@ -24,7 +24,6 @@
 }
 
 .text-input:focus {
-  outline: none;
   border-color: var(--color-focus-ring);
 }
 
