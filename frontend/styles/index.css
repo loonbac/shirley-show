@@ -1,59 +1,59 @@
 /* Design Tokens */
-@import "./tokens/colors.css";
-@import "./tokens/spacing.css";
-@import "./tokens/typography.css";
-@import "./tokens/elevations.css";
-@import "./tokens/motion.css";
+@import "./tokens/colors.css?v=20261227-9";
+@import "./tokens/spacing.css?v=20261227-9";
+@import "./tokens/typography.css?v=20261227-9";
+@import "./tokens/elevations.css?v=20261227-9";
+@import "./tokens/motion.css?v=20261227-9";
 
 /* Base & Layouts */
-@import "./base/reset.css";
-@import "./base/typography.css";
-@import "./layouts/shell-layout.css";
-@import "./layouts/timeline-layout.css";
+@import "./base/reset.css?v=20261227-9";
+@import "./base/typography.css?v=20261227-9";
+@import "./layouts/shell-layout.css?v=20261227-9";
+@import "./layouts/timeline-layout.css?v=20261227-9";
 
 /* Atoms */
-@import "./atoms/button.css";
-@import "./atoms/icon.css";
-@import "./atoms/text-input.css";
-@import "./atoms/text-area.css";
-@import "./atoms/range-input.css";
-@import "./atoms/status-message.css";
-@import "./atoms/spinner.css";
+@import "./atoms/button.css?v=20261227-9";
+@import "./atoms/icon.css?v=20261227-9";
+@import "./atoms/text-input.css?v=20261227-9";
+@import "./atoms/text-area.css?v=20261227-9";
+@import "./atoms/range-input.css?v=20261227-9";
+@import "./atoms/status-message.css?v=20261227-9";
+@import "./atoms/spinner.css?v=20261227-9";
 
 /* Molecules */
-@import "./molecules/icon-button.css";
-@import "./molecules/quick-add-bar.css";
-@import "./molecules/confirmation-dialog.css";
-@import "./molecules/item-type-selector.css";
-@import "./molecules/reorder-controls.css";
-@import "./molecules/drag-handle.css";
-@import "./molecules/playback-controls.css";
-@import "./molecules/empty-state.css";
-@import "./molecules/agent-chat-trigger.css";
-@import "./molecules/agent-message-bubble.css";
-@import "./molecules/agent-typing-indicator.css";
-@import "./molecules/agent-chat-progress.css";
-@import "./molecules/agent-attachment-chip.css";
-@import "./molecules/agent-tool-card.css";
-@import "./molecules/agent-model-selector.css";
+@import "./molecules/icon-button.css?v=20261227-9";
+@import "./molecules/quick-add-bar.css?v=20261227-9";
+@import "./molecules/confirmation-dialog.css?v=20261227-9";
+@import "./molecules/item-type-selector.css?v=20261227-9";
+@import "./molecules/reorder-controls.css?v=20261227-9";
+@import "./molecules/drag-handle.css?v=20261227-9";
+@import "./molecules/playback-controls.css?v=20261227-9";
+@import "./molecules/empty-state.css?v=20261227-9";
+@import "./molecules/agent-chat-trigger.css?v=20261227-9";
+@import "./molecules/agent-message-bubble.css?v=20261227-9";
+@import "./molecules/agent-typing-indicator.css?v=20261227-9";
+@import "./molecules/agent-chat-progress.css?v=20261227-9";
+@import "./molecules/agent-attachment-chip.css?v=20261227-9";
+@import "./molecules/agent-tool-card.css?v=20261227-9";
+@import "./molecules/agent-model-selector.css?v=20261227-9";
 
 /* Organisms */
-@import "./organisms/app-topbar.css";
-@import "./organisms/welcome-header.css";
-@import "./organisms/presentation-card.css";
-@import "./organisms/presentation-form-dialog.css";
-@import "./organisms/track-item.css";
-@import "./organisms/lyrics-item.css";
-@import "./organisms/note-item.css";
-@import "./organisms/add-item-dialog.css";
-@import "./organisms/quick-edit-dialog.css";
-@import "./organisms/stage-mode-view.css";
-@import "./organisms/agent-chat-composer.css";
-@import "./organisms/agent-chat-panel.css";
+@import "./organisms/app-topbar.css?v=20261227-9";
+@import "./organisms/welcome-header.css?v=20261227-9";
+@import "./organisms/presentation-card.css?v=20261227-9";
+@import "./organisms/presentation-form-dialog.css?v=20261227-9";
+@import "./organisms/track-item.css?v=20261227-9";
+@import "./organisms/lyrics-item.css?v=20261227-9";
+@import "./organisms/note-item.css?v=20261227-9";
+@import "./organisms/add-item-dialog.css?v=20261227-9";
+@import "./organisms/quick-edit-dialog.css?v=20261227-9";
+@import "./organisms/stage-mode-view.css?v=20261227-9";
+@import "./organisms/agent-chat-composer.css?v=20261227-9";
+@import "./organisms/agent-chat-panel.css?v=20261227-9";
 
 /* Views */
-@import "./views/presentations-view.css";
-@import "./views/presentation-detail-view.css";
+@import "./views/presentations-view.css?v=20261227-9";
+@import "./views/presentation-detail-view.css?v=20261227-9";
 
 /* Events & Ticketing */
-@import "./events/index.css";
+@import "./events/index.css?v=20261227-9";

@@ -1,10 +1,10 @@
 import { createAppTopbar } from '../components/organisms/app-topbar.js';
-import { createPresentationDetailView } from '../components/views/presentation-detail-view.js';
+import { createPresentationDetailView } from '../components/views/presentation-detail-view.js?v=20261227-9';
 import { createPresentationFormDialog } from '../components/organisms/presentation-form-dialog.js';
 import { createAddItemDialog } from '../components/organisms/add-item-dialog.js';
 import { createQuickEditDialog } from '../components/organisms/quick-edit-dialog.js';
 import { createConfirmationDialog } from '../components/molecules/confirmation-dialog.js';
-import { createStageModeView } from '../components/organisms/stage-mode-view.js';
+import { createStageModeView } from '../components/organisms/stage-mode-view.js?v=20261227-9';
 import { downloadTrackFile } from '../components/organisms/track-item.js';
 import { useWakeLock } from '../behaviors/use-wake-lock.js';
 import { activePresentationContextSignal } from '../core/state/active-presentation-context.js';

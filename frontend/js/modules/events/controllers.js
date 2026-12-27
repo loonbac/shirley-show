@@ -32,7 +32,7 @@ import {
   deleteExpense,
 } from './api.js';
 
-import { createEventsCatalogView, createEventDetailView } from './views.js';
+import { createEventsCatalogView, createEventDetailView } from './views.js?v=20261227-9';
 import {
   createEventFormDialog,
   createExpenseFormDialog,
