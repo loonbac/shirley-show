@@ -267,6 +267,8 @@ fn test_config(data_dir: &Path) -> Config {
         agent_timeout_secs: 120,
         separation_timeout_secs: 600,
         remote_separation_timeout_secs: 1500,
+        yt_cookies_path: data_dir.join("yt-cookies.txt"),
+        yt_proxy: None,
         surface: shirley_show::config::SurfaceConfig::new(None, None),
     }
 }

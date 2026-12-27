@@ -74,6 +74,8 @@ fn setup_test_app() -> (axum::Router, AppState, TempDir) {
         remote_separation_timeout_secs: 1500,
         // Existing single-host behaviour: these requests carry no Host header,
         // and the split is a deployment option, not a default.
+        yt_cookies_path: temp_dir.path().join("yt-cookies.txt"),
+        yt_proxy: None,
         surface: shirley_show::config::SurfaceConfig::new(None, None),
     };
     std::fs::create_dir_all(&config.data_dir).unwrap();
