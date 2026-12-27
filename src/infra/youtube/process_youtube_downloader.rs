@@ -75,9 +75,59 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
         target: YoutubeDownloadTarget,
     ) -> Pin<Box<dyn Future<Output = Result<DownloadedYoutubeAudio, YoutubeDownloadError>> + Send>>
     {
-        let config = self.config.clone();
+        let this = self.clone();
 
         Box::pin(async move {
+            // Bot-wall rotation: when YouTube rejects the egress IP, retry
+            // with a fresh sticky proxy session (and another country on the
+            // last attempts) instead of failing the download outright.
+            let mut last_err = YoutubeDownloadError::DownloadFailed;
+            for attempt in 0..4u32 {
+                let proxy_override = if attempt == 0 {
+                    None
+                } else {
+                    this.config
+                        .proxy
+                        .as_ref()
+                        .map(|p| rotate_proxy_url(p, attempt))
+                };
+                let (result, bot_walled) = this
+                    .download_attempt(url.clone(), target.clone(), proxy_override)
+                    .await;
+                match result {
+                    Ok(v) => return Ok(v),
+                    Err(e) => {
+                        last_err = e;
+                        if !bot_walled || this.config.proxy.is_none() {
+                            return Err(last_err);
+                        }
+                    }
+                }
+            }
+            Err(last_err)
+        })
+    }
+}
+
+impl ProcessYoutubeDownloader {
+    async fn download_attempt(
+        &self,
+        url: YouTubeUrl,
+        target: YoutubeDownloadTarget,
+        proxy_override: Option<String>,
+    ) -> (Result<DownloadedYoutubeAudio, YoutubeDownloadError>, bool) {
+        let config = {
+            let mut c = self.config.clone();
+            if let Some(p) = proxy_override {
+                c.proxy = Some(p);
+            }
+            c
+        };
+        let bot_cell = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let bot_cell_inner = bot_cell.clone();
+        let result: Result<DownloadedYoutubeAudio, YoutubeDownloadError> = async move {
+            let bot_cell = bot_cell_inner;
+
             let _ = fs::create_dir_all(&target.staging_dir);
 
             // 1. Resolve binary
@@ -224,7 +274,6 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
                 Ok(s) => s.success(),
                 Err(_) => false,
             };
-
             if !status_ok {
                 guard.kill_and_wait().await;
                 if stderr_str.contains("duration <= 1200")
@@ -234,6 +283,12 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
                 }
                 if stderr_str.contains("max-filesize") || stdout_str.contains("max-filesize") {
                     return Err(YoutubeDownloadError::FileSizeExceeded);
+                }
+                if stderr_str.contains("not a bot")
+                    || stdout_str.contains("not a bot")
+                    || stderr_str.contains("Only images are available")
+                {
+                    bot_cell.store(true, std::sync::atomic::Ordering::SeqCst);
                 }
                 return Err(YoutubeDownloadError::DownloadFailed);
             }
@@ -362,7 +417,9 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
                 duration_secs,
                 size_bytes: file_size,
             })
-        })
+        }
+        .await;
+        (result, bot_cell.load(std::sync::atomic::Ordering::SeqCst))
     }
 }
 
@@ -408,5 +465,110 @@ async fn run_ffprobe_duration(
         serde_json::Value::Number(n) => n.as_f64().ok_or(()),
         serde_json::Value::String(s) => s.parse::<f64>().map_err(|_| ()),
         _ => Err(()),
+    }
+}
+
+/// Rotate a DataImpulse-style proxy URL for retry attempt `attempt` (>= 1):
+/// fresh sticky `sessid` every attempt, country rotates US -> US -> MX -> ES.
+/// The password segment is preserved verbatim; only the username's
+/// `cr.`/`sessid.` parameters are rewritten.
+fn rotate_proxy_url(proxy: &str, attempt: u32) -> String {
+    const COUNTRIES: [&str; 4] = ["us", "us", "mx", "es"];
+    let country = COUNTRIES[(attempt as usize).min(COUNTRIES.len() - 1)];
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+        % 100_000;
+    let sessid = format!("shirley{}x{}", attempt, stamp);
+
+    let Some((scheme, after)) = proxy.split_once("://") else {
+        return proxy.to_string();
+    };
+    let (authority, path) = match after.find('/') {
+        Some(i) => (&after[..i], &after[i..]),
+        None => (after, ""),
+    };
+    let Some(at) = authority.rfind('@') else {
+        return proxy.to_string();
+    };
+    let userinfo = &authority[..at];
+    let hostport = &authority[at + 1..];
+    let (user_raw, pass) = match userinfo.split_once(':') {
+        Some((u, p)) => (u, Some(p)),
+        None => (userinfo, None),
+    };
+    let user = percent_decode(user_raw);
+    let mut segs: Vec<String> = user.split(';').map(|s| s.to_string()).collect();
+    let mut seen_cr = false;
+    let mut seen_sess = false;
+    for seg in segs.iter_mut().skip(1) {
+        if let Some(_v) = seg.strip_prefix("cr.") {
+            *seg = format!("cr.{country}");
+            seen_cr = true;
+        } else if let Some(_v) = seg.strip_prefix("sessid.") {
+            *seg = format!("sessid.{sessid}");
+            seen_sess = true;
+        }
+    }
+    if !seen_cr {
+        segs.push(format!("cr.{country}"));
+    }
+    if !seen_sess {
+        segs.push(format!("sessid.{sessid}"));
+    }
+    let new_user = percent_encode_userinfo(&segs.join(";"));
+    match pass {
+        Some(pass) => format!("{scheme}://{new_user}:{pass}@{hostport}{path}"),
+        None => format!("{scheme}://{new_user}@{hostport}{path}"),
+    }
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(&input[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn percent_encode_userinfo(input: &str) -> String {
+    let mut out = String::new();
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod rotate_proxy_tests {
+    use super::rotate_proxy_url;
+
+    #[test]
+    fn rotation_changes_country_and_sessid_and_preserves_password() {
+        let original = "http://login%5F1__cr.pe%3Bsessid.shirley1%3Bsessttl.30:p%40ss@dt.example:823";
+        let rotated = rotate_proxy_url(original, 2);
+        let decoded = urldecoded(&rotated);
+        assert!(decoded.contains("cr.mx"), "{decoded}");
+        assert!(decoded.contains("sessid.shirley2x"), "{decoded}");
+        assert!(decoded.contains(":p%40ss@"), "{rotated}");
+        assert!(decoded.ends_with("@dt.example:823"), "{decoded}");
+    }
+
+    fn urldecoded(s: &str) -> String {
+        super::percent_decode(s)
     }
 }
