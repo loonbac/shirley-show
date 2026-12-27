@@ -45,7 +45,7 @@
 }
 
 .agent-model-selector-save {
-  min-height: 32px;
+  min-height: 44px;
   padding: 4px var(--space-3, 12px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
