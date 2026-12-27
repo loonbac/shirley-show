@@ -85,6 +85,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let youtube_downloader: Arc<dyn YoutubeDownloader> = Arc::new(ProcessYoutubeDownloader::new(
         ProcessYoutubeDownloaderConfig {
             yt_dlp_bin: config.yt_dlp_bin.clone(),
+            cookies_path: Some(config.yt_cookies_path.clone()),
+            proxy: config.yt_proxy.clone(),
             timeout: std::time::Duration::from_secs(90),
         },
     ));

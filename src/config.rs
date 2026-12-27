@@ -168,6 +168,13 @@ pub struct Config {
     pub frontend_dir: PathBuf,
     pub groq: GroqConfig,
     pub yt_dlp_bin: Option<PathBuf>,
+    /// Optional yt-dlp cookies file (Netscape format). When it exists, it is
+    /// passed as --cookies so YouTube does not stop datacenter-IP downloads
+    /// with the "confirm you are not a bot" wall. Defaults to
+    /// <data_dir>/yt-cookies.txt (drop-in file, like the Colab token).
+    pub yt_cookies_path: PathBuf,
+    /// Optional proxy forwarded to yt-dlp as --proxy (YT_DLP_PROXY).
+    pub yt_proxy: Option<String>,
     pub agent_timeout_secs: u64,
     pub separation_timeout_secs: u64,
     pub remote_separation_timeout_secs: u64,
@@ -204,6 +211,27 @@ impl Config {
                 None
             } else {
                 Some(PathBuf::from(trimmed))
+            }
+        });
+
+        let yt_cookies_path = env::var("SHIRLEY_YT_COOKIES_PATH")
+            .ok()
+            .and_then(|val| {
+                let trimmed = val.trim();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(PathBuf::from(trimmed))
+                }
+            })
+            .unwrap_or_else(|| data_dir.join("yt-cookies.txt"));
+
+        let yt_proxy = env::var("YT_DLP_PROXY").ok().and_then(|val| {
+            let trimmed = val.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
             }
         });
 
@@ -285,6 +313,8 @@ impl Config {
             frontend_dir,
             groq,
             yt_dlp_bin,
+            yt_cookies_path,
+            yt_proxy,
             agent_timeout_secs,
             separation_timeout_secs,
             remote_separation_timeout_secs,

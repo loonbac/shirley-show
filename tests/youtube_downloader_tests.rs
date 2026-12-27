@@ -101,6 +101,8 @@ exit 0
     fn config(&self) -> ProcessYoutubeDownloaderConfig {
         ProcessYoutubeDownloaderConfig {
             yt_dlp_bin: Some(self.yt_dlp_path.clone()),
+            cookies_path: None,
+            proxy: None,
             timeout: Duration::from_secs(90),
         }
     }
@@ -353,6 +355,8 @@ async fn test_process_downloader_nonexistent_yt_dlp_bin_returns_controlled_error
 
     let invalid_config = ProcessYoutubeDownloaderConfig {
         yt_dlp_bin: Some(PathBuf::from("/nonexistent/bin/yt-dlp-custom")),
+        cookies_path: None,
+        proxy: None,
         timeout: Duration::from_secs(90),
     };
 

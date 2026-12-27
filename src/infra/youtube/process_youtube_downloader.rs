@@ -21,6 +21,10 @@ use super::youtube_process_guard::YoutubeProcessGuard;
 #[derive(Debug, Clone)]
 pub struct ProcessYoutubeDownloaderConfig {
     pub yt_dlp_bin: Option<PathBuf>,
+    /// Cookies file forwarded as --cookies only when it exists on disk.
+    pub cookies_path: Option<PathBuf>,
+    /// Proxy forwarded as --proxy when set.
+    pub proxy: Option<String>,
     pub timeout: Duration,
 }
 
@@ -28,6 +32,8 @@ impl Default for ProcessYoutubeDownloaderConfig {
     fn default() -> Self {
         Self {
             yt_dlp_bin: None,
+            cookies_path: None,
+            proxy: None,
             timeout: Duration::from_secs(90),
         }
     }
@@ -112,6 +118,21 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
                 &format!("{}.%(ext)s", target.stage_id),
                 url.canonical_url(),
             ]);
+
+            // Cookies/proxy help when YouTube bot-walls the server IP:
+            // a real session cookies file (when the operator drops one at
+            // cookies_path) or a configured proxy gets past the check that
+            // otherwise rejects datacenter-IP extraction outright.
+            if let Some(cookies) = &config.cookies_path {
+                if cookies.exists() {
+                    cmd.arg("--cookies").arg(cookies);
+                }
+            }
+            if let Some(proxy) = &config.proxy {
+                if !proxy.trim().is_empty() {
+                    cmd.arg("--proxy").arg(proxy);
+                }
+            }
 
             cmd.stdin(Stdio::null());
             cmd.stdout(Stdio::piped());

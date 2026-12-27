@@ -125,6 +125,8 @@ impl AppState {
             frontend_dir: PathBuf::from("frontend"),
             groq: Default::default(),
             yt_dlp_bin: None,
+            yt_cookies_path: PathBuf::from("data/yt-cookies.txt"),
+            yt_proxy: None,
             agent_timeout_secs: 120,
             separation_timeout_secs: 600,
             remote_separation_timeout_secs: 1500,
