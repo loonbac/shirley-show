@@ -75,10 +75,10 @@ done
 
 # Create mp3 file in current working dir
 stage_id=$(echo "$output_arg" | sed 's/\.%(ext)s//')
-mp3_file="${{stage_id}}.mp3"
-printf 'ID3\03\00\00\00\00\00\00\00\00' > "$mp3_file"
+audio_file="${{stage_id}}.m4a"
+printf '\000\000\000\020ftypisom\000\000\000\000isomiso2' > "$audio_file"
 # Append padding to reach ~1000 bytes
-head -c 1000 /dev/zero >> "$mp3_file"
+head -c 1000 /dev/zero >> "$audio_file"
 
 # Output JSON line
 echo '{{"title": "Never Gonna Give You Up", "duration": 212.0, "is_live": false, "live_status": "not_live"}}'
@@ -109,7 +109,7 @@ exit 0
 }
 
 #[tokio::test]
-async fn test_process_downloader_exact_structured_arguments_and_192k_mp3() {
+async fn test_process_downloader_exact_structured_arguments_and_original_m4a() {
     let env = TestEnvironment::new();
     let downloader = ProcessYoutubeDownloader::new(env.config());
 
@@ -133,11 +133,11 @@ async fn test_process_downloader_exact_structured_arguments_and_192k_mp3() {
 
     // Verify .part exists and .mp3 does not exist (renamed)
     let part_path = env.staging_dir.join(format!("{stage_id}.part"));
-    let mp3_path = env.staging_dir.join(format!("{stage_id}.mp3"));
+    let mp3_path = env.staging_dir.join(format!("{stage_id}.m4a"));
     assert!(part_path.exists(), "staged .part file must exist");
     assert!(
         !mp3_path.exists(),
-        ".mp3 file should have been renamed to .part"
+        ".m4a file should have been renamed to .part"
     );
 
     // Verify exact arguments passed to yt-dlp
@@ -147,11 +147,11 @@ async fn test_process_downloader_exact_structured_arguments_and_192k_mp3() {
     let expected_args = [
         "--no-config",
         "--no-playlist",
+        "-f",
+        "bestaudio[ext=m4a]/bestaudio",
         "--extract-audio",
         "--audio-format",
-        "mp3",
-        "--audio-quality",
-        "192K",
+        "best",
         "--max-filesize",
         "100M",
         "--match-filter",

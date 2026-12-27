@@ -102,11 +102,11 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
             cmd.args([
                 "--no-config",
                 "--no-playlist",
+                "-f",
+                "bestaudio[ext=m4a]/bestaudio",
                 "--extract-audio",
                 "--audio-format",
-                "mp3",
-                "--audio-quality",
-                "192K",
+                "best",
                 "--max-filesize",
                 "100M",
                 "--match-filter",
@@ -270,9 +270,20 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
                 return Err(YoutubeDownloadError::DurationExceeded);
             }
 
-            // 5. Verify MP3 output file on disk
-            let mp3_path = target.staging_dir.join(format!("{}.mp3", target.stage_id));
-            let file_metadata = match fs::metadata(&mp3_path) {
+            // 5. Verify original-audio output file on disk (no transcode:
+            // the best audio stream is kept as-is, preferring AAC/M4A).
+            let audio_path = ["m4a", "mp3", "opus", "webm", "ogg"]
+                .iter()
+                .map(|ext| target.staging_dir.join(format!("{}.{}", target.stage_id, ext)))
+                .find(|p| p.is_file());
+            let audio_path = match audio_path {
+                Some(p) => p,
+                None => {
+                    guard.kill_and_wait().await;
+                    return Err(YoutubeDownloadError::DownloadFailed);
+                }
+            };
+            let file_metadata = match fs::metadata(&audio_path) {
                 Ok(m) if m.is_file() => m,
                 _ => {
                     guard.kill_and_wait().await;
@@ -290,9 +301,9 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
                 return Err(YoutubeDownloadError::FileSizeExceeded);
             }
 
-            // Verify magic bytes: MP3 check
+            // Verify magic bytes for the container yt-dlp actually produced
             let mut header = [0u8; 128];
-            let mut mp3_file = File::open(&mp3_path).map_err(|_| {
+            let mut mp3_file = File::open(&audio_path).map_err(|_| {
                 purge_youtube_attempt(&target.staging_dir, &target.stage_id);
                 YoutubeDownloadError::InvalidAudioOutput
             })?;
@@ -301,18 +312,27 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
 
             let is_id3 = bytes_read >= 3 && &header[0..3] == b"ID3";
             let is_sync = bytes_read >= 2 && header[0] == 0xFF && (header[1] & 0xE0) == 0xE0;
-            if !is_id3 && !is_sync {
+            let ext = audio_path.extension().and_then(|e| e.to_str()).unwrap_or("");
+            let magic_ok = match ext {
+                "m4a" => bytes_read >= 8 && &header[4..8] == b"ftyp",
+                "opus" | "ogg" => bytes_read >= 4 && &header[0..4] == b"OggS",
+                "webm" => {
+                    bytes_read >= 4
+                        && header[0] == 0x1A
+                        && header[1] == 0x45
+                        && header[2] == 0xDF
+                        && header[3] == 0xA3
+                }
+                _ => is_id3 || is_sync,
+            };
+            if !magic_ok {
                 guard.kill_and_wait().await;
                 return Err(YoutubeDownloadError::InvalidAudioOutput);
             }
 
             // 6. Real duration verification using ffprobe
-            let ffprobe_duration = run_ffprobe_duration(
-                &target.staging_dir,
-                &target.stage_id,
-                binary.prepended_path.as_deref(),
-            )
-            .await;
+            let ffprobe_duration =
+                run_ffprobe_duration(&audio_path, binary.prepended_path.as_deref()).await;
             let duration_secs = match ffprobe_duration {
                 Ok(dur) if dur > 0.0 && dur <= 1200.0 => dur.ceil() as u32,
                 _ => {
@@ -323,7 +343,7 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
 
             // 7. Atomic rename to .part
             let part_path = target.staging_dir.join(format!("{}.part", target.stage_id));
-            if fs::rename(&mp3_path, &part_path).is_err() {
+            if fs::rename(&audio_path, &part_path).is_err() {
                 guard.kill_and_wait().await;
                 return Err(YoutubeDownloadError::DownloadFailed);
             }
@@ -347,12 +367,10 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
 }
 
 async fn run_ffprobe_duration(
-    staging_dir: &Path,
-    stage_id: &str,
+    audio_path: &Path,
     prepended_path: Option<&Path>,
 ) -> Result<f64, ()> {
     let mut cmd = Command::new("ffprobe");
-    cmd.current_dir(staging_dir);
 
     if let Some(prepend) = prepended_path {
         let current_path = std::env::var_os("PATH").unwrap_or_default();
@@ -371,7 +389,7 @@ async fn run_ffprobe_duration(
         "format=duration",
         "-of",
         "json",
-        &format!("{stage_id}.mp3"),
+        audio_path.to_str().ok_or(())?,
     ]);
 
     cmd.stdin(Stdio::null());
