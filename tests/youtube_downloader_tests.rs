@@ -200,6 +200,75 @@ async fn test_proxy_takes_precedence_over_cookies() {
 }
 
 #[tokio::test]
+async fn test_bot_wall_retries_with_rotated_proxy_session() {
+    let env = TestEnvironment::new();
+    let cookies_path = env.staging_dir.join("yt-cookies.txt");
+    fs::write(&cookies_path, "# Netscape HTTP Cookie File\n").expect("write cookies file");
+    let count_file = env.bin_dir.join("count.txt");
+    let script = format!(
+        r#"#!/bin/sh
+printf '%s\n' "$@" >> "{log_path}"
+count=0
+if [ -f "{count_path}" ]; then count=$(cat "{count_path}"); fi
+count=$((count + 1))
+printf '%s' "$count" > "{count_path}"
+if [ "$count" -lt 2 ]; then
+  echo "ERROR: Sign in to confirm you are not a bot" >&2
+  exit 1
+fi
+output_arg=""
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "--output" ]; then
+    output_arg="$2"
+    shift 2
+  else
+    shift 1
+  fi
+done
+stage_id=$(echo "$output_arg" | sed 's/\.%(ext)s//')
+printf '\000\000\000\020ftypisom\000\000\000\000isomiso2' > "${{stage_id}}.m4a"
+head -c 1000 /dev/zero >> "${{stage_id}}.m4a"
+echo '{{"title": "Retry OK", "duration": 212.0, "is_live": false, "live_status": "not_live"}}'
+exit 0
+"#,
+        log_path = env.log_file.display(),
+        count_path = count_file.display(),
+    );
+    let retry_bin = create_executable_script(&env.bin_dir, "yt-dlp-retry", &script);
+
+    let mut config = env.config();
+    config.yt_dlp_bin = Some(retry_bin);
+    config.cookies_path = Some(cookies_path);
+    config.proxy = Some(
+        "http://user__cr.us;sessid.shirleyus1;sessttl.30:pass@proxy.example:823".to_string(),
+    );
+    let downloader = ProcessYoutubeDownloader::new(config);
+
+    let stage_id = "test-stage-proxy-retry";
+    let url = YouTubeUrl::parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ").expect("valid url");
+    let target = YoutubeDownloadTarget {
+        stage_id: stage_id.to_string(),
+        staging_dir: env.staging_dir.clone(),
+    };
+    let result = downloader
+        .download(url, target)
+        .await
+        .expect("bot-wall retry with rotated session should succeed");
+    assert_eq!(result.title, "Retry OK");
+
+    let logged_args = fs::read_to_string(&env.log_file).expect("should read logged args");
+    assert!(logged_args.contains("--proxy"), "proxy must be passed: {logged_args}");
+    assert!(
+        logged_args.contains("sessid.shirley1x"),
+        "retry must rotate the sticky session: {logged_args}"
+    );
+    assert!(
+        !logged_args.contains("--cookies"),
+        "cookies must be skipped while a proxy is set: {logged_args}"
+    );
+}
+
+#[tokio::test]
 async fn test_rejects_duration_exceeding_1200_seconds() {
     let env = TestEnvironment::new();
 
