@@ -82,7 +82,7 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
             // with a fresh sticky proxy session (and another country on the
             // last attempts) instead of failing the download outright.
             let mut last_err = YoutubeDownloadError::DownloadFailed;
-            for attempt in 0..4u32 {
+            for attempt in 0..7u32 {
                 let proxy_override = if attempt == 0 {
                     None
                 } else {
@@ -473,7 +473,7 @@ async fn run_ffprobe_duration(
 /// The password segment is preserved verbatim; only the username's
 /// `cr.`/`sessid.` parameters are rewritten.
 fn rotate_proxy_url(proxy: &str, attempt: u32) -> String {
-    const COUNTRIES: [&str; 4] = ["us", "us", "mx", "es"];
+    const COUNTRIES: [&str; 7] = ["us", "us", "mx", "es", "br", "ar", "es"];
     let country = COUNTRIES[(attempt as usize).min(COUNTRIES.len() - 1)];
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
