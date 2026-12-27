@@ -175,6 +175,22 @@ lo refresca con el `refresh_token` y reescribe el archivo. Por eso el montaje es
 de lectura-escritura. Si el archivo del host es de `root`, el refresco falla con
 un error de permisos que la app reporta como `colab_unavailable`.
 
+### 8.1 Cookies de YouTube (verificación de bot)
+
+YouTube rechaza extracciones desde IPs de datacenter con
+«Sign in to confirm you're not a bot» en algunos videos. La imagen trae
+Deno para los retos JS de yt-dlp, pero eso no alcanza contra ese muro.
+
+Salida operativa: dejar un archivo de cookies Netscape de una sesión real
+de YouTube en `<data_dir>/yt-cookies.txt` del host (`/srv/shirley/data/` en
+el servidor, dueño UID 1000). Si el archivo existe, la app pasa
+`--cookies <ruta>` a yt-dlp; si no existe, no pasa nada (comportamiento
+anterior). Exportar las cookies con una extensión de navegador desde la
+sesión de Shirley; renovarlas cuando YouTube las expire.
+
+Alternativa: `YT_DLP_PROXY` (URL de proxy) se pasa tal cual como
+`--proxy` a yt-dlp. Ruta configurable con `SHIRLEY_YT_COOKIES_PATH`.
+
 ## 9. Dónde se construye la imagen
 
 **No en el servidor.** El VPS tiene 1,9 GB de RAM; un `cargo build --release` ahí

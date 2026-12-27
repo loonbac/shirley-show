@@ -69,6 +69,10 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
 # mount of the data directory keeps the right owner.
 RUN groupadd -g 1000 shirley && useradd -u 1000 -g 1000 -m -s /bin/bash shirley
 
+# Deno: yt-dlp needs a JavaScript runtime to solve YouTube's JS challenges
+# (EJS). Without one, extraction silently degrades and more videos fail.
+COPY --from=denoland/deno:2 /usr/local/bin/deno /usr/local/bin/deno
+
 WORKDIR /app
 COPY --from=builder /build/target/release/shirley-show /app/shirley-show
 COPY --from=builder /build/frontend /app/frontend
