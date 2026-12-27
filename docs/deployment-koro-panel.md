@@ -191,6 +191,14 @@ sesión de Shirley; renovarlas cuando YouTube las expire.
 Alternativa: `YT_DLP_PROXY` (URL de proxy) se pasa tal cual como
 `--proxy` a yt-dlp. Ruta configurable con `SHIRLEY_YT_COOKIES_PATH`.
 
+La imagen trae además el proveedor de PO Tokens bgutil (plugin
+`bgutil-ytdlp-pot-provider==2.0.2` vía pip y el script de BgUtils en
+`/home/shirley/bgutil-ytdlp-pot-provider`, ejecutado con deno por descarga):
+sin token, la extracción pasa pero la descarga del archivo da HTTP 403.
+El token NO salta el muro «Sign in to confirm you're not a bot» de una IP
+marcada; para eso sigue aplicando la rotación automática de proxy, que
+también reintenta ante un 403 en la descarga del medio.
+
 ## 9. Dónde se construye la imagen
 
 **No en el servidor.** El VPS tiene 1,9 GB de RAM; un `cargo build --release` ahí

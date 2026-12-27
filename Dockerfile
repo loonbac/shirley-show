@@ -45,7 +45,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         sqlite3 \
         openssl \
         curl ca-certificates \
-    && pip install --no-cache-dir --break-system-packages yt-dlp \
+    && pip install --no-cache-dir --break-system-packages yt-dlp bgutil-ytdlp-pot-provider==2.0.2 \
     && rm -rf /var/lib/apt/lists/*
 
 # google-colab-cli drives the Google Colab GPU used for vocal separation.
@@ -72,6 +72,15 @@ RUN groupadd -g 1000 shirley && useradd -u 1000 -g 1000 -m -s /bin/bash shirley
 # Deno: yt-dlp needs a JavaScript runtime to solve YouTube's JS challenges
 # (EJS). Without one, extraction silently degrades and more videos fail.
 COPY --from=denoland/deno:2.9.10 /usr/bin/deno /usr/local/bin/deno
+
+# BgUtils script provider for PO Tokens: without it, media downloads from
+# residential exits fail with HTTP 403 (extraction succeeds, the file GET is
+# rejected). The yt-dlp plugin (installed above) invokes this script through
+# deno per download; the chown below gives the runtime user its cache.
+RUN curl -fsSL https://codeload.github.com/Brainicism/bgutil-ytdlp-pot-provider/tar.gz/refs/tags/2.0.2 \
+        | tar xz -C /home/shirley --one-top-level=bgutil-ytdlp-pot-provider --strip-components=1 \
+    && cd /home/shirley/bgutil-ytdlp-pot-provider/server \
+    && HOME=/home/shirley deno install --allow-scripts=npm:canvas --frozen
 
 WORKDIR /app
 COPY --from=builder /build/target/release/shirley-show /app/shirley-show

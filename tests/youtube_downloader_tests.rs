@@ -199,8 +199,7 @@ async fn test_proxy_takes_precedence_over_cookies() {
     );
 }
 
-#[tokio::test]
-async fn test_bot_wall_retries_with_rotated_proxy_session() {
+async fn run_rotation_retry(fail_message: &str) {
     let env = TestEnvironment::new();
     let cookies_path = env.staging_dir.join("yt-cookies.txt");
     fs::write(&cookies_path, "# Netscape HTTP Cookie File\n").expect("write cookies file");
@@ -213,7 +212,7 @@ if [ -f "{count_path}" ]; then count=$(cat "{count_path}"); fi
 count=$((count + 1))
 printf '%s' "$count" > "{count_path}"
 if [ "$count" -lt 2 ]; then
-  echo "ERROR: Sign in to confirm you are not a bot" >&2
+  echo "ERROR: {fail_message}" >&2
   exit 1
 fi
 output_arg=""
@@ -233,6 +232,7 @@ exit 0
 "#,
         log_path = env.log_file.display(),
         count_path = count_file.display(),
+        fail_message = fail_message,
     );
     let retry_bin = create_executable_script(&env.bin_dir, "yt-dlp-retry", &script);
 
@@ -253,7 +253,7 @@ exit 0
     let result = downloader
         .download(url, target)
         .await
-        .expect("bot-wall retry with rotated session should succeed");
+        .expect("rotation retry with rotated session should succeed");
     assert_eq!(result.title, "Retry OK");
 
     let logged_args = fs::read_to_string(&env.log_file).expect("should read logged args");
@@ -266,6 +266,17 @@ exit 0
         !logged_args.contains("--cookies"),
         "cookies must be skipped while a proxy is set: {logged_args}"
     );
+}
+
+
+#[tokio::test]
+async fn test_bot_wall_retries_with_rotated_proxy_session() {
+    run_rotation_retry("Sign in to confirm you are not a bot").await;
+}
+
+#[tokio::test]
+async fn test_media_403_retries_with_rotated_proxy_session() {
+    run_rotation_retry("unable to download video data: HTTP Error 403: Forbidden").await;
 }
 
 #[tokio::test]
