@@ -235,14 +235,30 @@ pub fn run_turn(
     turn: Arc<AgentTurn>,
     input: AgentChatInput,
     session_id: String,
+    pool: crate::infra::sqlite::connect::DbPool,
 ) {
     let start_time = tokio::time::Instant::now();
     let conversation_id = input
         .conversation_id
         .clone()
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let user_text = input.message.clone();
+    let user_presentation_id = input.presentation_id.clone();
     tokio::spawn(async move {
+        // Persist the user message before executing, and the assistant reply
+        // plus the turn outcome when it finishes (see chat_history docs).
+        if let Err(e) = crate::infra::sqlite::chat_history::append_message(
+            &pool,
+            &conversation_id,
+            user_presentation_id.as_deref(),
+            "user",
+            &user_text,
+            None,
+        ) {
+            eprintln!("chat history user append failed: {e}");
+        }
         let recorder: Arc<dyn SeparationProgress> = turn.recorder.clone();
+        let persisted_conversation_id = conversation_id.clone();
         let work = tokio::spawn(progress::SEPARATION_PROGRESS.scope(recorder, async move {
             progress::report(
                 progress::stages::THINKING.0,
@@ -259,8 +275,43 @@ pub fn run_turn(
             output
         }));
         match work.await {
-            Ok(output) => turn.finish(TurnOutcome::Done { response: output }),
-            Err(_join_err) => turn.finish(TurnOutcome::Error {
+            Ok(output) => {
+                if let Err(e) = crate::infra::sqlite::chat_history::append_message(
+                    &pool,
+                    &persisted_conversation_id,
+                    user_presentation_id.as_deref(),
+                    "assistant",
+                    &output.message,
+                    output.notice.as_ref().map(|n| n.code.as_str()),
+                ) {
+                    eprintln!("chat history assistant append failed: {e}");
+                }
+                if let Err(e) = crate::infra::sqlite::chat_history::record_turn(
+                    &pool,
+                    &turn.id,
+                    &persisted_conversation_id,
+                    "done",
+                    None,
+                    output.notice.as_ref().map(|n| n.code.as_str()),
+                    Some(start_time.elapsed().as_millis() as i64),
+                ) {
+                    eprintln!("chat history turn record failed: {e}");
+                }
+                turn.finish(TurnOutcome::Done { response: output })
+            }
+            Err(_join_err) => {
+                if let Err(e) = crate::infra::sqlite::chat_history::record_turn(
+                    &pool,
+                    &turn.id,
+                    &persisted_conversation_id,
+                    "error",
+                    None,
+                    Some("internal_error"),
+                    Some(start_time.elapsed().as_millis() as i64),
+                ) {
+                    eprintln!("chat history turn record failed: {e}");
+                }
+                turn.finish(TurnOutcome::Error {
                 status: 500,
                 body: json!({
                     "error": {
@@ -268,7 +319,8 @@ pub fn run_turn(
                         "message": "Internal server error occurred"
                     }
                 }),
-            }),
+                })
+            }
         }
     });
 }

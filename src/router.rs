@@ -90,6 +90,11 @@ pub fn create_router(state: AppState) -> Router {
         .route("/api/agent/chat/turns/{turn_id}", get(agent::get_turn))
         .route("/api/agent/gpu-status", get(agent::gpu_status))
         .route("/api/agent/model", get(agent::get_model).patch(agent::set_model))
+        .route("/api/agent/conversations", get(agent::list_conversations))
+        .route(
+            "/api/agent/conversations/{id}/messages",
+            get(agent::get_conversation_messages),
+        )
         .route(
             "/api/eventos",
             get(ticketing::events::list).post(ticketing::events::create),
