@@ -115,9 +115,9 @@
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease-standard),
-              box-shadow var(--duration-fast) var(--ease-standard),
-              border-color var(--duration-fast) var(--ease-standard);
+  transition: transform var(--transition-duration-fast) var(--transition-timing),
+              box-shadow var(--transition-duration-fast) var(--transition-timing),
+              border-color var(--transition-duration-fast) var(--transition-timing);
 }
 
 .events-card:hover {
@@ -652,7 +652,7 @@
   padding: var(--space-6);
   max-width: 500px;
   width: 90vw;
-  box-shadow: var(--shadow-xl);
+  box-shadow: var(--shadow-lg);
   border: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -1481,7 +1481,7 @@ body.door-mode-active .shell-main {
 .door-submit-btn {
   width: 100%;
   min-height: 48px;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-bold);
 }
 
@@ -1495,7 +1495,7 @@ body.door-mode-active .shell-main {
 .door-tab-btn {
   flex: 1;
   min-height: 48px;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-bold);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
@@ -1557,7 +1557,7 @@ body.door-mode-active .shell-main {
 }
 
 .door-sell-type-name {
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-bold);
   color: var(--color-text);
 }
@@ -1655,7 +1655,7 @@ body.door-mode-active .shell-main {
 .door-segment-btn {
   flex: 1;
   min-height: 48px;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-bold);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
@@ -1706,7 +1706,7 @@ body.door-mode-active .shell-main {
 .door-register-sell-btn {
   width: 100%;
   min-height: 48px;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
   font-weight: var(--font-weight-bold);
 }
 
@@ -1909,6 +1909,7 @@ body.door-mode-active .shell-main {
 }
 
 .door-log-handle {
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1938,6 +1939,7 @@ body.door-mode-active .shell-main {
 }
 
 .door-scan-log-header {
+  min-height: 44px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1963,6 +1965,7 @@ body.door-mode-active .shell-main {
 }
 
 .door-log-expand-btn {
+  min-height: 44px;
   background: none;
   border: none;
   padding: 3px 8px;

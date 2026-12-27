@@ -253,6 +253,10 @@
   font-size: var(--font-size-lg, 1.125rem);
 }
 
+.stage-mode-empty p {
+  color: inherit;
+}
+
 .stage-mode-empty-sub {
   font-size: var(--font-size-sm, 0.875rem);
   color: rgba(255, 255, 255, 0.5);

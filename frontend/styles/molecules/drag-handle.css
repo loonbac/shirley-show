@@ -22,13 +22,13 @@
 .drag-handle:hover:not(:disabled) {
   background-color: var(--color-surface-hover);
   color: var(--color-text);
-  border-color: var(--color-border-hover);
+  border-color: var(--color-border);
 }
 
 .drag-handle:active:not(:disabled),
 .drag-handle.is-dragging {
   cursor: grabbing;
-  background-color: var(--color-surface-active);
+  background-color: var(--color-surface-hover);
   color: var(--color-text);
   transform: scale(0.96);
 }

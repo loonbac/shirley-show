@@ -32,7 +32,7 @@
   border: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent);
   border-radius: var(--radius-md);
   padding: var(--space-3);
-  line-height: var(--line-height-normal);
+  line-height: var(--line-height-base);
 }
 
 .quick-edit-shortcut-hint {
