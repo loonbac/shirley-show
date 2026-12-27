@@ -73,7 +73,7 @@ export function createStageModeView(props) {
   );
 
   // Title
-  const titleEl = createElement('h1', { class: 'stage-mode-title' }, [
+  const titleEl = createElement('h2', { class: 'stage-mode-title' }, [
     presentation ? presentation.title : '',
   ]);
 

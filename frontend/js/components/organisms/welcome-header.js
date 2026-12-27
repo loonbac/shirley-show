@@ -37,7 +37,7 @@ export function createWelcomeHeader(props = {}) {
   const avatarIcon = createIcon({ name: 'sparkles', size: 'lg', className: 'welcome-header-avatar-icon' });
   const avatarEl = createElement('div', { class: 'welcome-header-avatar' }, [avatarIcon]);
 
-  const greetingEl = createElement('h2', { class: 'welcome-header-title' }, [greeting]);
+  const greetingEl = createElement('p', { class: 'welcome-header-title' }, [greeting]);
   const subtitleEl = createElement('p', { class: 'welcome-header-subtitle' }, [subtitle]);
   const phraseEl = createElement('p', { class: 'welcome-header-phrase' }, [phrase]);
 

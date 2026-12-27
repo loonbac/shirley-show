@@ -808,6 +808,7 @@ export function createDoorView(props) {
     sellPane.appendChild(sellSection);
 
     // Assemble container
+    container.appendChild(createElement('h1', { class: 'sr-only' }, ['Modo Puerta — Escaneo de entradas']));
     container.appendChild(topbar);
     container.appendChild(tabsNav);
     container.appendChild(scanPane);
