@@ -332,7 +332,7 @@ export function createEventDetailView(props) {
       [isFinalized ? 'Finalizado' : 'Activo']
     );
 
-    const titleEl = createElement('h2', { class: 'events-hero-title' }, [event.nombre]);
+    const titleEl = createElement('p', { class: 'events-hero-title' }, [event.nombre]);
     const metaEl = createElement('div', { class: 'events-hero-meta' }, [
       createElement('div', { class: 'events-hero-meta-item' }, [
         createIcon({ name: 'calendar', size: 'sm', className: 'events-meta-svg' }),
