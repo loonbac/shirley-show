@@ -109,7 +109,7 @@ exit 0
 }
 
 #[tokio::test]
-async fn test_process_downloader_exact_structured_arguments_and_320k_mp3() {
+async fn test_process_downloader_exact_structured_arguments_and_192k_mp3() {
     let env = TestEnvironment::new();
     let downloader = ProcessYoutubeDownloader::new(env.config());
 
@@ -151,7 +151,7 @@ async fn test_process_downloader_exact_structured_arguments_and_320k_mp3() {
         "--audio-format",
         "mp3",
         "--audio-quality",
-        "320K",
+        "192K",
         "--max-filesize",
         "100M",
         "--match-filter",

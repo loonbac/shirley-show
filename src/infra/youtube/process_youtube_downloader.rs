@@ -106,7 +106,7 @@ impl YoutubeDownloader for ProcessYoutubeDownloader {
                 "--audio-format",
                 "mp3",
                 "--audio-quality",
-                "320K",
+                "192K",
                 "--max-filesize",
                 "100M",
                 "--match-filter",
