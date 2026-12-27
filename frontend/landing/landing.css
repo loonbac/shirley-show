@@ -307,19 +307,3 @@
   background: var(--cream-2); border-left: 3px solid var(--g);
   font-size: 13px; line-height: 1.55; color: var(--ink);
 }
-
-@media (prefers-color-scheme: dark) {
-  .pres {
-    --g: #e3b959;
-    --g-dark: #f0cd77;
-    --cream: #171310;
-    --cream-2: #221c16;
-    --paper: #241d16;
-    --ink: #f5eedd;
-    --muted: #c9b995;
-    --soft: #c9b995;
-    --line: #4a3f2e;
-    --on-g: #171310;
-    color-scheme: dark;
-  }
-}
