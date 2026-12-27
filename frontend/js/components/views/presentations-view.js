@@ -4,7 +4,7 @@ import { createSpinner } from '../atoms/spinner.js';
 import { createStatusMessage } from '../atoms/status-message.js';
 import { createEmptyState } from '../molecules/empty-state.js';
 import { createPresentationCard } from '../organisms/presentation-card.js';
-import { createWelcomeHeader } from '../organisms/welcome-header.js';
+import { createWelcomeHeader } from '../organisms/welcome-header.js?v=20261227-9';
 
 /**
  * Pure view for presentations home catalog.

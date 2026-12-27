@@ -7,7 +7,7 @@ import { createPresentationsController } from './controllers/presentations-contr
 import { createPresentationDetailController } from './controllers/presentation-detail-controller.js';
 import { createEventsCatalogController, createEventDetailController } from './modules/events/controllers.js?v=20261227-8';
 import { createPublicTicketController } from './modules/events/public-ticket-controller.js';
-import { createDoorController } from './modules/events/door-controller.js';
+import { createDoorController } from './modules/events/door-controller.js?v=20261227-9';
 import { createChatState } from './core/state/chat-state.js';
 import { createAgentChatController } from './controllers/agent-chat-controller.js';
 import { bindAgentChatShortcuts } from './behaviors/bind-agent-chat-shortcuts.js';
