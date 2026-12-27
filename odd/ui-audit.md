@@ -46,3 +46,12 @@ Método: navegador Helium vía CDP (sesión local/producción solo lectura en la
 - [ESTILO] Puerta: `.door-log-handle`, `.door-scan-log-header` y `.door-log-expand-btn` con `min-height: 44px` (computados 44/53/44px).
 - [BUG] Finalizar Evento: diálogo de confirmación (mismo patrón que Eliminar); Cancelar deja el evento activo (verificado en vivo).
 - Extra: versiones de import `controllers.js?v=` y `forms.js?v=` alineadas a `20261227-8` (el módulo de eventos quedaba cacheado con la versión vieja).
+
+## Cierre: rutas Gastos/Interesados/Chat + árbol AX (copia local)
+
+- [ESTILO] **Gastos** (con gasto sembrado local): 0 fallas — contraste, targets y nombres limpios; alta y cancelar funcionan.
+- [ESTILO] **Interesados** (vacío): 0 fallas; alta abre y cancela sin enviar.
+- [ESTILO] **Chat abierto**: 0 fallas en su ámbito; selector de modelo input+Save computados a 44px con nombre accesible.
+- [BUG] **Handle de puerta duplicado en el árbol AX** -> `.door-log-handle` (role=button, tabindex=0, mismo aria-label que el header) duplica el toggle que ya tienen el header y su botón «Ver todo»: tres paradas de tab para la misma acción y dos con idéntico nombre. -> `frontend/js/modules/events/door-controller.js` (creación del handle) -> handle decorativo (`aria-hidden`, sin rol/tabindex); el teclado queda en header/botón. El arrastre táctil/mouse no cambia.
+- Verificado sin hallazgo: AX de puerta con un solo `h1` («Modo Puerta — Escaneo de entradas») y botones nombrados; AX de escenario con dialog `aria-modal="true"` (ya existía) y un solo `h1` (topbar); Enter en el header expande el historial (probado en local).
+- Resolución handle duplicado: `.door-log-handle` decorativo (`aria-hidden`, sin rol/tabindex) y `.door-scan-log-header` sin rol/tabindex (el botón interior «Ver todo» es la única parada de teclado, verificado en el árbol AX local: un solo botón expand). Click/arrastre del handle y del header sin cambios.

@@ -419,9 +419,7 @@ export function createDoorView(props) {
     // Bitácora en vivo de escaneos del turno (Deslizable a modal transparente)
     const handleBar = createElement('div', {
       class: 'door-log-handle',
-      role: 'button',
-      tabindex: '0',
-      'aria-label': 'Expandir o contraer historial del turno',
+      'aria-hidden': 'true',
     }, [
       createElement('span', { class: 'door-log-handle-pill' }),
     ]);
@@ -477,12 +475,7 @@ export function createDoorView(props) {
       setHistoryExpanded(!isHistoryExpanded);
     });
 
-    const logHeader = createElement('div', {
-      class: 'door-scan-log-header',
-      role: 'button',
-      tabindex: '0',
-      'aria-label': 'Expandir o contraer historial del turno',
-    }, [
+    const logHeader = createElement('div', { class: 'door-scan-log-header' }, [
       createElement('div', { class: 'door-log-header-left' }, [
         headerIcon,
         headerTitleText,
@@ -494,13 +487,6 @@ export function createDoorView(props) {
       setHistoryExpanded(!isHistoryExpanded);
     });
 
-    logHeader.addEventListener('keydown', (e) => {
-      if (e.target !== logHeader) return;
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      e.preventDefault();
-      if (bottomSheetDrag && bottomSheetDrag.isJustDragged()) return;
-      setHistoryExpanded(!isHistoryExpanded);
-    });
 
     const logSection = createElement('div', {
       class: `door-scan-log-section ${isHistoryExpanded ? 'is-expanded' : ''}`,
