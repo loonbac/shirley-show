@@ -7,6 +7,7 @@ use crate::infra::sqlite::connect::DbPool;
 const MIGRATION_0001: &str = include_str!("../../../migrations/0001_shirley_show_core.sql");
 const MIGRATION_0002: &str = include_str!("../../../migrations/0002_ticketing.sql");
 const MIGRATION_0003: &str = include_str!("../../../migrations/0003_optional_ticket_contact.sql");
+const MIGRATION_0004: &str = include_str!("../../../migrations/0004_chat_history.sql");
 
 pub fn migrate_db(conn: &mut Connection) -> Result<(), AppError> {
     conn.execute_batch(
@@ -21,6 +22,7 @@ pub fn migrate_db(conn: &mut Connection) -> Result<(), AppError> {
         (1, MIGRATION_0001),
         (2, MIGRATION_0002),
         (3, MIGRATION_0003),
+        (4, MIGRATION_0004),
     ];
 
     for (version, sql) in migrations {

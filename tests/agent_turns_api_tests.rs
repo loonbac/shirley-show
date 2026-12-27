@@ -143,6 +143,8 @@ fn setup_test_app() -> (axum::Router, AppState, TempDir) {
         agent_timeout_secs: 120,
         separation_timeout_secs: 600,
         remote_separation_timeout_secs: 1500,
+        yt_cookies_path: temp_dir.path().join("yt-cookies.txt"),
+        yt_proxy: None,
         surface: shirley_show::config::SurfaceConfig::new(None, None),
     };
     std::fs::create_dir_all(&config.data_dir).unwrap();

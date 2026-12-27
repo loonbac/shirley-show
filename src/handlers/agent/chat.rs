@@ -118,6 +118,10 @@ pub async fn chat(State(state): State<AppState>, request: Request) -> Result<Res
     input.conversation_id = Some(conversation_id.clone());
     input.pending_destructive_action = pending_action;
 
+    let chat_pool = state.pool.clone();
+    let user_text = input.message.clone();
+    let user_presentation_id = input.presentation_id.clone();
+
     let (reader, mut writer) = tokio::io::duplex(16 * 1024);
     tokio::spawn(async move {
         // Cloudflare returns 524 when the origin produces no bytes during a long GPU job.
@@ -125,6 +129,20 @@ pub async fn chat(State(state): State<AppState>, request: Request) -> Result<Res
         // response alive without changing the frontend response contract.
         if writer.write_all(b" ").await.is_err() {
             return;
+        }
+
+        // Persist the exchange server-side (user first, assistant when the
+        // execution resolves) so the client\'s turns can be read later for
+        // diagnosis. Failures here never fail the chat response.
+        if let Err(e) = crate::infra::sqlite::chat_history::append_message(
+            &chat_pool,
+            &conversation_id,
+            user_presentation_id.as_deref(),
+            "user",
+            &user_text,
+            None,
+        ) {
+            eprintln!("chat history user append failed: {e}");
         }
 
         let execution = crate::infra::groq::client::CURRENT_SESSION_ID.scope(
@@ -140,6 +158,16 @@ pub async fn chat(State(state): State<AppState>, request: Request) -> Result<Res
         loop {
             tokio::select! {
                 mut output = &mut execution => {
+                    if let Err(e) = crate::infra::sqlite::chat_history::append_message(
+                        &chat_pool,
+                        &conversation_id,
+                        user_presentation_id.as_deref(),
+                        "assistant",
+                        &output.message,
+                        output.notice.as_ref().map(|n| n.code.as_str()),
+                    ) {
+                        eprintln!("chat history assistant append failed: {e}");
+                    }
                     output.conversation_id = conversation_id;
                     if let Ok(json) = serde_json::to_vec(&output) {
                         let _ = writer.write_all(&json).await;

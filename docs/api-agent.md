@@ -110,3 +110,19 @@ pantalla del panel.
   repertorio (o una canción que vive en otro repertorio), se resuelve por nombre
   y se usa ese repertorio; el chat nunca le pide a la usuaria que abra o entre
   a un repertorio en la interfaz.
+
+## Historial del chat (diagnóstico)
+
+Cada intercambio del chat se guarda en el servidor: el mensaje del usuario
+al empezar el turno y la respuesta del asistente al terminarlo, con el
+`notice.code` cuando el turno cerró en timeout o error (migración
+`0004_chat_history.sql`). Los turnos async además registran su resultado en
+`chat_turns`. Sin endpoints HTTP de lectura: el historial es archivo del servidor y solo
+lo lee el operador desde la base (`chat_conversations`, `chat_messages`,
+`chat_turns`) en el host. Ningún cliente del panel puede enumerar o leer
+conversaciones ajenas.
+
+El presupuesto de tiempo de un turno arranca corto (75 s) y solo se extiende
+a 600 s cuando el turno realmente llama a `separate_vocals` (120 s para
+`download_youtube_track`); las preguntas simples ya no esperan el presupuesto
+completo de separación.

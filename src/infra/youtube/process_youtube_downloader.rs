@@ -502,6 +502,17 @@ fn rotate_proxy_url(proxy: &str, attempt: u32) -> String {
     let mut segs: Vec<String> = user.split(';').map(|s| s.to_string()).collect();
     let mut seen_cr = false;
     let mut seen_sess = false;
+    // The country directive rides inside the first segment
+    // (`login__cr.pe;...`), not as its own segment: rewrite that suffix in
+    // place. Appending a second `;cr.xx` leaves the original country in
+    // force, which is why country rotation silently did nothing.
+    if let Some(first) = segs.first_mut() {
+        if let Some(pos) = first.find("__cr.") {
+            first.truncate(pos);
+            first.push_str(&format!("__cr.{country}"));
+            seen_cr = true;
+        }
+    }
     for seg in segs.iter_mut().skip(1) {
         if let Some(_v) = seg.strip_prefix("cr.") {
             *seg = format!("cr.{country}");
@@ -562,9 +573,11 @@ mod rotate_proxy_tests {
         let original = "http://login%5F1__cr.pe%3Bsessid.shirley1%3Bsessttl.30:p%40ss@dt.example:823";
         let rotated = rotate_proxy_url(original, 2);
         let decoded = urldecoded(&rotated);
-        assert!(decoded.contains("cr.mx"), "{decoded}");
+        assert!(decoded.contains("__cr.mx"), "{decoded}");
+        assert!(!decoded.contains("cr.pe"), "{decoded}");
         assert!(decoded.contains("sessid.shirley2x"), "{decoded}");
-        assert!(decoded.contains(":p%40ss@"), "{rotated}");
+        assert!(decoded.contains(":p@ss@"), "{decoded}");
+        assert!(rotated.contains(":p%40ss@"), "{rotated}");
         assert!(decoded.ends_with("@dt.example:823"), "{decoded}");
     }
 

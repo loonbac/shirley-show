@@ -1,3 +1,4 @@
+pub mod chat_history;
 pub mod cleanup_repository;
 pub mod connect;
 pub mod migrate;

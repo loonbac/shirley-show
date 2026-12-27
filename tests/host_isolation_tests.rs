@@ -112,6 +112,8 @@ mod wiring {
             agent_timeout_secs: 120,
             separation_timeout_secs: 600,
             remote_separation_timeout_secs: 1500,
+            yt_cookies_path: temp_dir.path().join("yt-cookies.txt"),
+            yt_proxy: None,
             surface: SurfaceConfig::new(
                 Some("https://shirleyshow.site"),
                 Some("https://panel.shirleyshow.site"),

@@ -48,7 +48,7 @@ pub async fn start_turn(
     input.pending_destructive_action = pending_action;
 
     let turn = state.agent_turns.create();
-    agent_turns::run_turn(state.agent_chat.clone(), turn.clone(), input, session_id);
+    agent_turns::run_turn(state.agent_chat.clone(), turn.clone(), input, session_id, state.pool.clone());
 
     Ok((
         StatusCode::ACCEPTED,
