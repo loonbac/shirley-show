@@ -63,11 +63,11 @@
 }
 
 .timeline-items li.drop-target-before {
-  border-top: 3px solid var(--color-primary) !important;
+  border-top: 3px solid var(--color-primary);
 }
 
 .timeline-items li.drop-target-after {
-  border-bottom: 3px solid var(--color-primary) !important;
+  border-bottom: 3px solid var(--color-primary);
 }
 
 

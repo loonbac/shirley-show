@@ -189,7 +189,7 @@
 @keyframes pres-cta { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.04) } }
 
 @media (prefers-reduced-motion: reduce) {
-  .pres *, .pres *::before, .pres *::after { animation: none !important; }
+  .pres *, .pres *::before, .pres *::after { animation: none; }
 }
 
 /* ---------- Responsive ---------- */

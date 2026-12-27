@@ -293,15 +293,15 @@ body.door-mode-active .agent-chat-floating-trigger {
 
 @media (prefers-reduced-motion: reduce) {
   .agent-chat-floating-trigger {
-    animation: none !important;
-    transition: none !important;
+    animation: none;
+    transition: none;
   }
   .agent-chat-floating-badge {
-    animation: none !important;
-    transition: none !important;
+    animation: none;
+    transition: none;
   }
   .agent-chat-floating-trigger.is-busy:not(.is-open) .agent-chat-floating-busy {
-    animation: none !important;
+    animation: none;
   }
 }
 
