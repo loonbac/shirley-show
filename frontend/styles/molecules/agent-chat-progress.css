@@ -8,9 +8,9 @@
   width: 100%;
   margin-bottom: var(--space-3, 12px);
   padding: var(--space-3, 12px) var(--space-4, 16px);
-  background-color: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border-subtle, #ede7db);
-  border-left: 3px solid var(--color-primary, #b8860b);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-left: 3px solid var(--color-primary);
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
@@ -26,7 +26,7 @@
 .agent-chat-progress-label {
   font-size: var(--font-size-base, 1rem);
   font-weight: 600;
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   overflow-wrap: break-word;
 }
 
@@ -34,7 +34,7 @@
   font-variant-numeric: tabular-nums;
   font-size: var(--font-size-sm, 0.875rem);
   font-weight: 600;
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
@@ -53,21 +53,21 @@
   align-items: center;
   gap: var(--space-2, 8px);
   font-size: var(--font-size-sm, 0.875rem);
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
   min-height: 20px;
 }
 
 .agent-chat-progress-stage.is-current {
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   font-weight: 600;
 }
 
 .agent-chat-progress-stage.is-done {
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
 }
 
 .agent-chat-progress-check {
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   flex-shrink: 0;
 }
 
@@ -76,8 +76,8 @@
   display: inline-block;
   width: 0.85rem;
   height: 0.85rem;
-  border: 2px solid var(--color-border, #e2dbce);
-  border-top-color: var(--color-primary, #b8860b);
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-primary);
   border-radius: 50%;
   flex-shrink: 0;
   animation: agent-chat-progress-spin 0.75s linear infinite;
@@ -87,7 +87,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background-color: var(--color-border, #e2dbce);
+  background-color: var(--color-border);
   margin: 0 3px;
   flex-shrink: 0;
 }
@@ -114,6 +114,6 @@
 @media (prefers-reduced-motion: reduce) {
   .agent-chat-progress-spinner {
     animation: none !important;
-    border-top-color: var(--color-border, #e2dbce);
+    border-top-color: var(--color-border);
   }
 }

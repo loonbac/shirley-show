@@ -20,6 +20,8 @@
   --muted: #6a5d48;
   --soft: #6a5d48;
   --line: #e5dac1;
+  --paper: #ffffff;
+  --on-g: #ffffff;
   font-family: 'Work Sans', system-ui, sans-serif;
   background: var(--cream);
   color: var(--ink);
@@ -46,7 +48,7 @@
   background: var(--cream-2); border: 1px solid var(--line);
   border-radius: 999px; padding: 6px 14px; white-space: nowrap;
 }
-.pres__chip--blanco { color: var(--g); background: #fff; }
+.pres__chip--blanco { color: var(--g); background: var(--paper); }
 
 /* Buttons */
 .pres__btn {
@@ -55,7 +57,7 @@
   cursor: pointer; transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
 }
 .pres__btn--primario {
-  background: var(--g); color: #fff; border: 0;
+  background: var(--g); color: var(--on-g); border: 0;
   box-shadow: 0 10px 24px rgba(154, 113, 16, 0.28);
 }
 .pres__btn--primario:hover { background: var(--g-dark); }
@@ -91,7 +93,7 @@
 }
 .pres__hero-img img, .pres__hero-img .pres__ph { width: 100%; height: 100%; object-position: center top; object-fit: cover; }
 .pres__hero-badge {
-  position: absolute; bottom: 5%; left: -4%; background: #fff; border: 1px solid var(--line);
+  position: absolute; bottom: 5%; left: -4%; background: var(--paper); border: 1px solid var(--line);
   border-radius: 14px; padding: 8px 14px; box-shadow: 0 10px 24px rgba(154,113,16,.18);
   transform: rotate(-7deg); z-index: 3; display: flex; align-items: center; gap: 6px; pointer-events: none;
 }
@@ -99,7 +101,7 @@
 .pres__nota-flota { position: absolute; top: 6%; right: -2%; animation: pres-float 5s ease-in-out infinite; z-index: 2; pointer-events: none; }
 .pres__hero-texto { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 560px; }
 .pres__hero-logo { width: min(86vw, 440px); height: auto; display: block; animation: pres-rise .8s ease both; filter: drop-shadow(0 12px 26px rgba(28,19,10,.18)); }
-.pres__hero-sub { font-size: clamp(16px, 3.6vw, 21px); color: var(--muted); margin: 14px 0 0; }
+.pres__hero-sub { font-size: clamp(16px, 3.6vw, 21px); font-weight: 400; color: var(--muted); margin: 14px 0 0; }
 .pres__buttons { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 26px; }
 .pres__chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 22px; }
 
@@ -112,7 +114,7 @@
 .pres__cinta-track { display: flex; width: max-content; animation: pres-marquee 70s linear infinite; }
 .pres__cinta:hover .pres__cinta-track { animation-play-state: paused; }
 .pres__cinta-grupo { display: flex; align-items: center; gap: 26px; padding-right: 26px; white-space: nowrap; }
-.pres__cinta-grupo b { font-size: 12.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
+.pres__cinta-grupo b { font-size: 12.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-g); }
 .pres__cinta-grupo i { color: var(--cream-2); font-style: normal; }
 
 /* ---------- About ---------- */
@@ -121,7 +123,7 @@
 .pres__about-marco { width: 100%; height: 460px; border-radius: 28px; overflow: hidden; box-shadow: 0 18px 40px rgba(154,113,16,.18); transform: rotate(-2deg); }
 .pres__about-marco img { width: 100%; height: 100%; object-fit: cover; object-position: 85% center; }
 .pres__about-tag {
-  position: absolute; bottom: -16px; right: 6%; background: #fff; border: 1px solid var(--line);
+  position: absolute; bottom: -16px; right: 6%; background: var(--paper); border: 1px solid var(--line);
   border-radius: 14px; padding: 7px 14px; box-shadow: 0 10px 22px rgba(154,113,16,.16);
   transform: rotate(4deg); font-size: 12px; font-weight: 600; color: var(--g-dark); white-space: nowrap;
 }
@@ -130,13 +132,13 @@
 /* ---------- Event cards ---------- */
 .pres__cards { display: flex; flex-direction: column; gap: 20px; margin-top: 44px; }
 .pres__card {
-  position: relative; flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 24px;
+  position: relative; flex: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 24px;
   padding: 40px 28px 32px; box-shadow: 0 10px 30px rgba(154,113,16,.07);
   transition: transform .25s ease, box-shadow .25s ease; overflow: hidden;
 }
 .pres__card:hover { transform: translateY(-7px); box-shadow: 0 20px 42px rgba(154,113,16,.18); }
 .pres__card-num { position: absolute; top: 8px; right: 18px; font-family: 'Playfair Display', serif; font-style: italic; font-weight: 600; font-size: 38px; color: var(--cream-2); }
-.pres__card-icono { width: 56px; height: 56px; border-radius: 50%; background: #fff; border: 1.5px solid var(--g); display: flex; align-items: center; justify-content: center; color: var(--g); margin: 0 auto 18px; }
+.pres__card-icono { width: 56px; height: 56px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--g); display: flex; align-items: center; justify-content: center; color: var(--g); margin: 0 auto 18px; }
 .pres__card h3 { font-family: 'Playfair Display', serif; font-weight: 600; font-size: 20px; margin: 0 0 10px; color: var(--ink); }
 .pres__card p { font-size: 15px; line-height: 1.7; color: var(--muted); margin: 0; }
 
@@ -144,7 +146,7 @@
 .pres__galeria { column-count: 2; column-gap: 14px; }
 .pres__item {
   break-inside: avoid; margin-bottom: 14px; position: relative; border-radius: 18px; overflow: hidden;
-  background: #fff; box-shadow: 0 8px 22px rgba(154,113,16,.12); cursor: pointer;
+  background: var(--paper); box-shadow: 0 8px 22px rgba(154,113,16,.12); cursor: pointer;
   transition: transform .3s ease, box-shadow .3s ease;
 }
 .pres__item:hover { transform: translateY(-6px) scale(1.02) rotate(0deg) !important; box-shadow: 0 18px 36px rgba(154,113,16,.22); }
@@ -152,7 +154,7 @@
 .pres__item-medio img { width: 100%; height: 100%; object-fit: cover; }
 .pres__item-pie { padding: 11px 13px; display: flex; align-items: center; gap: 7px; }
 .pres__item-pie span { font-size: 12.5px; color: var(--muted); font-weight: 500; }
-.pres__video-badge { position: absolute; top: 10px; left: 10px; background: var(--g); color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; padding: 4px 9px; border-radius: 999px; pointer-events: none; }
+.pres__video-badge { position: absolute; top: 10px; left: 10px; background: var(--g); color: var(--on-g); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; padding: 4px 9px; border-radius: 999px; pointer-events: none; }
 .pres__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .pres__play-circ { width: 52px; height: 52px; border-radius: 50%; background: rgba(154,113,16,.92); display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(28,19,10,.3); }
 .pres__play-tri { width: 0; height: 0; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 14px solid #fff; margin-left: 3px; }
@@ -160,7 +162,7 @@
 /* Placeholder while there is no real image yet */
 .pres__ph {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  background: linear-gradient(135deg, #f4ead0, #fefae3); color: var(--g); width: 100%; height: 100%;
+  background: var(--cream-2); color: var(--g); width: 100%; height: 100%;
 }
 .pres__ph span { font-size: 12px; font-weight: 600; color: var(--g-dark); padding: 0 10px; text-align: center; }
 
@@ -172,7 +174,7 @@
 .pres__cta { animation: pres-cta 2.8s ease-in-out infinite; box-shadow: 0 12px 28px rgba(154,113,16,.3); }
 
 /* ---------- Footer ---------- */
-.pres__footer { background: #fff; border-top: 1px solid var(--line); padding: 40px 20px; text-align: center; }
+.pres__footer { background: var(--paper); border-top: 1px solid var(--line); padding: 40px 20px; text-align: center; }
 .pres__footer-marca { font-family: 'Playfair Display', serif; font-style: italic; font-weight: 600; font-size: 19px; color: var(--ink); margin-bottom: 4px; }
 .pres__footer-copy { font-size: 13px; color: var(--muted); }
 .pres__footer-acceso { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--muted); }
@@ -247,7 +249,7 @@
    the page is a poster, and this is the ticket stub tucked into it. */
 .pres__ticket {
   max-width: 520px; margin: 18px auto 0; padding: 22px 24px 20px;
-  background: #fff; border: 1px solid var(--line);
+  background: var(--paper); border: 1px solid var(--line);
   border-top: 3px solid var(--g);
   border-radius: 3px;
   box-shadow: 0 14px 34px rgba(28, 19, 10, .10);
@@ -284,7 +286,7 @@
 .pres__ticket-qr {
   margin: 16px auto 0; padding: 12px;
   width: 190px; max-width: 100%;
-  background: #fff; border: 1px solid var(--line); border-radius: 2px;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 2px;
   display: flex; align-items: center; justify-content: center;
 }
 .pres__ticket-qr svg {
@@ -302,6 +304,22 @@
 
 .pres__ticket-aviso {
   margin: 14px 0 0; padding: 10px 12px; border-radius: 2px;
-  background: #fdf6e6; border-left: 3px solid var(--g);
+  background: var(--cream-2); border-left: 3px solid var(--g);
   font-size: 13px; line-height: 1.55; color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pres {
+    --g: #e3b959;
+    --g-dark: #f0cd77;
+    --cream: #171310;
+    --cream-2: #221c16;
+    --paper: #241d16;
+    --ink: #f5eedd;
+    --muted: #c9b995;
+    --soft: #c9b995;
+    --line: #4a3f2e;
+    --on-g: #171310;
+    color-scheme: dark;
+  }
 }

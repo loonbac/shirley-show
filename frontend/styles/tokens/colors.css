@@ -12,12 +12,15 @@
   /* Typography - High Contrast Stage Readability (Warm Charcoal) */
   --color-text: #1c1917;
   --color-text-muted: #574f45;
-  --color-text-dim: #7d7367;
+  --color-text-dim: #6f6455;
 
-  /* Primary Brand - Sober Metallic Antique Gold */
-  --color-primary: #b8860b;
-  --color-primary-hover: #9a7209;
-  --color-primary-subtle: rgba(184, 134, 11, 0.12);
+  /* Primary Brand - Antique Gold dark enough for AA text (5.37:1 on white).
+     The brighter #b8860b is kept only for large/decorative accents via
+     --color-primary-subtle tints, never for normal-size text. */
+  --color-primary: #8a6408;
+  --color-primary-hover: #75560a;
+  --color-on-primary: #ffffff;
+  --color-primary-subtle: rgba(138, 100, 8, 0.12);
 
   /* Semantic Feedback - Danger & Success */
   --color-danger: #dc2626;
@@ -27,7 +30,13 @@
   --color-success: #15803d;
   --color-success-subtle: rgba(21, 128, 61, 0.08);
 
-  /* Item Type Accents - Harmonized Warm Jewel Tones */
+  --color-warning: #d97706;
+  --color-warning-hover: #92400e;
+  --color-warning-subtle: rgba(245, 158, 11, 0.14);
+
+  /* Item Type Accents - Harmonized Warm Jewel Tones.
+     The thick left border on track/lyrics/note/event items is an intentional
+     system (one accent per content type), not decoration: keep it tokenized. */
   --color-accent-track: #6d28d9;
   --color-accent-track-subtle: rgba(109, 40, 217, 0.08);
   --color-accent-lyrics: #0e7490;
@@ -36,6 +45,49 @@
   --color-accent-note-subtle: rgba(180, 83, 9, 0.08);
 
   /* Focus & Overlay */
-  --color-focus-ring: #b8860b;
+  --color-focus-ring: #8a6408;
   --color-overlay: rgba(28, 25, 23, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --color-bg: #141210;
+    --color-surface: #211c18;
+    --color-surface-hover: #2b251f;
+    --color-surface-elevated: #2b251f;
+    --color-border: #4a4136;
+    --color-border-subtle: #38302a;
+
+    --color-text: #f5eedd;
+    --color-text-muted: #cfc4ae;
+    --color-text-dim: #b3a68d;
+
+    --color-primary: #e8c15a;
+    --color-primary-hover: #f0cd77;
+    --color-on-primary: #141210;
+    --color-primary-subtle: rgba(232, 193, 90, 0.16);
+
+    --color-danger: #f87171;
+    --color-danger-hover: #fca5a5;
+    --color-danger-subtle: rgba(248, 113, 113, 0.12);
+
+    --color-success: #4cc76b;
+    --color-success-subtle: rgba(76, 199, 107, 0.12);
+
+    --color-warning: #f59e0b;
+    --color-warning-hover: #fde68a;
+    --color-warning-subtle: rgba(245, 158, 11, 0.16);
+
+    --color-accent-track: #b79cff;
+    --color-accent-track-subtle: rgba(183, 156, 255, 0.12);
+    --color-accent-lyrics: #4cc3e0;
+    --color-accent-lyrics-subtle: rgba(76, 195, 224, 0.12);
+    --color-accent-note: #e8a34c;
+    --color-accent-note-subtle: rgba(232, 163, 76, 0.12);
+
+    --color-focus-ring: #e8c15a;
+    --color-overlay: rgba(0, 0, 0, 0.6);
+  }
 }

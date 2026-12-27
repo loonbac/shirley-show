@@ -27,7 +27,7 @@
   border-radius: var(--radius-full, 9999px);
   background-color: var(--color-surface-hover);
   border: 1px solid var(--color-border-subtle);
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -35,7 +35,7 @@
 }
 
 .welcome-header-avatar-icon {
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
 }
 
 .welcome-header-text-group {
@@ -48,7 +48,7 @@
 .welcome-header-title {
   font-size: var(--font-size-2xl, 1.5rem);
   font-weight: var(--font-weight-bold, 700);
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   line-height: var(--line-height-tight, 1.2);
   margin: 0;
 }
@@ -56,13 +56,13 @@
 .welcome-header-subtitle {
   font-size: var(--font-size-base, 1rem);
   font-weight: var(--font-weight-semibold, 600);
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   margin: 0;
 }
 
 .welcome-header-phrase {
   font-size: var(--font-size-sm, 0.875rem);
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
   line-height: var(--line-height-relaxed, 1.5);
   margin: 0;
 }
@@ -83,15 +83,15 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  background-color: #ffffff;
-  border: 2px solid var(--color-border, #e2dbce);
+  background-color: var(--color-surface);
+  border: 2px solid var(--color-border);
   border-radius: var(--radius-md, 8px);
   box-shadow: var(--shadow-paper);
   transition: border-color var(--transition-fast, 150ms), box-shadow var(--transition-fast, 150ms);
 }
 
 .welcome-header-chat-box:focus-within {
-  border-color: var(--color-primary, #b8860b);
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-subtle, rgba(184, 134, 11, 0.2)), var(--shadow-paper);
 }
 
@@ -105,13 +105,13 @@
   font-family: inherit;
   font-size: 1.05rem;
   line-height: 1.5;
-  color: var(--color-text, #1c1917);
+  color: var(--color-text);
   background: transparent;
   box-sizing: border-box;
 }
 
 .welcome-header-chat-input::placeholder {
-  color: var(--color-text-dim, #7d7367);
+  color: var(--color-text-dim);
   opacity: 0.85;
 }
 
@@ -128,17 +128,17 @@
   font-size: var(--font-size-base, 1rem);
   font-weight: var(--font-weight-semibold, 600);
   border-radius: var(--radius-base, 6px);
-  background-color: var(--color-primary, #b8860b);
-  color: #ffffff;
-  border: 1px solid var(--color-primary-hover, #9a7209);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  border: 1px solid var(--color-primary-hover);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: background-color var(--transition-fast, 150ms), box-shadow var(--transition-fast, 150ms), transform var(--transition-fast, 150ms);
 }
 
 .welcome-header-chat-send:hover {
-  background-color: var(--color-primary-hover, #9a7209);
-  border-color: var(--color-primary-hover, #9a7209);
+  background-color: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
   box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
@@ -166,7 +166,7 @@
 .welcome-header-hints-label {
   font-size: var(--font-size-xs, 0.75rem);
   font-weight: var(--font-weight-medium, 500);
-  color: var(--color-text-dim, #7d7367);
+  color: var(--color-text-dim);
 }
 
 .welcome-header-hint-chip {
@@ -175,10 +175,10 @@
   /* Touch target >= 44px en móvil (WCAG 2.5.8); el padding vertical se ajusta con la altura mínima. */
   min-height: var(--touch-target-min, 44px);
   padding: 6px 12px;
-  background-color: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #e2dbce);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-full, 9999px);
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
   font-family: inherit;
   font-size: var(--font-size-xs, 0.75rem);
   font-weight: var(--font-weight-medium, 500);
@@ -187,9 +187,9 @@
 }
 
 .welcome-header-hint-chip:hover {
-  background-color: var(--color-surface-hover, #f4efe6);
-  border-color: var(--color-primary, #b8860b);
-  color: var(--color-primary-hover, #9a7209);
+  background-color: var(--color-surface-hover);
+  border-color: var(--color-primary);
+  color: var(--color-primary-hover);
 }
 
 .welcome-header-footer {
@@ -197,7 +197,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border-subtle, #ede7db);
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .welcome-header-metrics-group {
@@ -211,21 +211,21 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
-  background-color: var(--color-surface-hover, #f4efe6);
-  border: 1px solid var(--color-border-subtle, #ede7db);
+  background-color: var(--color-surface-hover);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-full, 9999px);
   font-size: var(--font-size-xs, 0.75rem);
   font-weight: var(--font-weight-medium, 500);
-  color: var(--color-text-muted, #574f45);
+  color: var(--color-text-muted);
 }
 
 .welcome-header-metric.metric-presentations {
-  color: var(--color-primary, #b8860b);
+  color: var(--color-primary);
   border-color: var(--color-primary-subtle, rgba(184, 134, 11, 0.15));
 }
 
 .welcome-header-metric.metric-tracks {
-  color: var(--color-accent-track, #6d28d9);
+  color: var(--color-accent-track);
   border-color: var(--color-accent-track-subtle, rgba(109, 40, 217, 0.15));
 }
 
