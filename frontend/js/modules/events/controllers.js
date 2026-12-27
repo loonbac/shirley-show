@@ -39,7 +39,7 @@ import {
   createInterestFormDialog,
   createConvertInterestDialog,
   createSellTicketDialog,
-} from './forms.js?v=20260912-3';
+} from './forms.js?v=20261227-8';
 
 /**
  * Controller orchestrating the Events Catalog (#/eventos).
@@ -301,13 +301,24 @@ export function createEventDetailController(deps) {
   }
 
   // Event actions
-  async function handleFinalize() {
-    try {
-      await finalizeEvent(eventId);
-      await loadAllData();
-    } catch (err) {
-      alert((err && err.message) || 'Error al finalizar evento.');
-    }
+  function handleFinalize() {
+    closeActiveDialog();
+    activeDialog = createConfirmationDialog({
+      title: '¿Finalizar Evento?',
+      message: `¿Deseas finalizar "${event ? event.nombre : ''}"? No se podrán vender entradas ni registrar gastos hasta reabrirlo.`,
+      confirmText: 'Finalizar Evento',
+      onConfirm: async () => {
+        try {
+          await finalizeEvent(eventId);
+          closeActiveDialog();
+          await loadAllData();
+        } catch (err) {
+          alert((err && err.message) || 'Error al finalizar evento.');
+        }
+      },
+      onCancel: closeActiveDialog,
+    });
+    document.body.appendChild(activeDialog.el);
   }
 
   async function handleReopen() {
