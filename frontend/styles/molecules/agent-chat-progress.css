@@ -113,7 +113,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-chat-progress-spinner {
-    animation: none !important;
+    animation: none;
     border-top-color: var(--color-border);
   }
 }

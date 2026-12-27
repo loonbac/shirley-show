@@ -56,9 +56,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-typing-dot {
-    animation: none !important;
-    opacity: 0.8 !important;
-    transform: none !important;
+    animation: none;
+    opacity: 0.8;
+    transform: none;
   }
 }
 

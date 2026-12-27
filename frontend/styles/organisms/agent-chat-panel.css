@@ -115,10 +115,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-chat-surface {
-    transition: none !important;
+    transition: none;
   }
   .agent-chat-backdrop {
-    transition: none !important;
+    transition: none;
   }
 }
 
@@ -218,7 +218,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-chat-transcript {
-    scroll-behavior: auto !important;
+    scroll-behavior: auto;
   }
 }
 

@@ -1528,7 +1528,7 @@ body.door-mode-active .shell-main {
 
 .door-tab-pane[hidden],
 .door-tab-pane.is-hidden {
-  display: none !important;
+  display: none;
 }
 
 .door-sell-pane {

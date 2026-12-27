@@ -11,11 +11,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --transition-duration-fast: 0ms !important;
-    --transition-duration-base: 0ms !important;
-    --transition-duration-slow: 0ms !important;
-    --transition-fast: none !important;
-    --transition-base: none !important;
-    --transition-slide: none !important;
+    --transition-duration-fast: 0ms;
+    --transition-duration-base: 0ms;
+    --transition-duration-slow: 0ms;
+    --transition-fast: none;
+    --transition-base: none;
+    --transition-slide: none;
   }
 }
